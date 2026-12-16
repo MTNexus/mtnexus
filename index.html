@@ -2255,7 +2255,8 @@ function inQ(date,q){if(!date)return false;const d=String(date).slice(0,10);if(/
 const sum=(arr,f)=>arr.reduce((s,x)=>s+num(f(x)),0);
 const name=id=>(S.clients.find(c=>c.id===id)||{}).name||"-";
 const paidFor=id=>sum(S.payments.filter(p=>p.docId===id),p=>p.amount);
-const bal=d=>num(d.ttc)-paidFor(d.id);
+const docPaid=d=>paidFor(d.id)+num(d.prepaid);
+const bal=d=>num(d.ttc)-docPaid(d);
 const fld=(n,l,req)=>`<label>${l}<input name="${n}" ${req?"required":""}></label>`;
 const body=d=>{const{id,...b}=d;return b};
 const put=(col,id,b)=>db.collection(col).doc(id).set(b);
@@ -2294,7 +2295,7 @@ const toCsv=rows=>"\ufeff"+rows.map(r=>r.map(csvCell).join(",")).join("\r\n");
 function toXlsx(sheets){if(!window.XLSX)throw new Error("xlsx");const wb=XLSX.utils.book_new();sheets.forEach(x=>XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(x.rows),x.name));const out=XLSX.write(wb,{bookType:"xlsx",type:"array"});return new Blob([out],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})}
 async function saveFile(filename,data){if(!dl)return banner("Download is not available in this view.");try{await dl.save({filename,data})}catch(err){banner(err&&err.code==="declined"?"Download cancelled.":"Could not save the file.")}}
 function docPays(d){return S.payments.filter(p=>p.docId===d.id).sort((a,b)=>String(a.date).localeCompare(String(b.date)))}
-function docStatus(d){if(d.type!=="facture"||d.status!=="emise")return null;const rem=bal(d);if(rem<=0.005)return "paid";if(d.due&&d.due<today())return "overdue";if(paidFor(d.id)>0)return "partial";return "unpaid"}
+function docStatus(d){if(d.type!=="facture"||d.status!=="emise")return null;const rem=bal(d);if(rem<=0.005)return "paid";if(d.due&&d.due<today())return "overdue";if(docPaid(d)>0)return "partial";return "unpaid"}
 const STATUS_EN={paid:"Paid",overdue:"Overdue",partial:"Partial",unpaid:"Unpaid"};
 
 function filteredDocs(){const t=S.filter;const q=(S.sq.docs||"").toLowerCase().trim();return S.docs.filter(d=>(t==="all"||(t==="pending"?d.status==="pending":d.type===t))&&(!q||[d.number,name(d.clientId),d.clientHint,d.date,TYPES[d.type].en].join(" ").toLowerCase().includes(q))).sort((a,b)=>String(b.date).localeCompare(String(a.date)))}
@@ -2320,9 +2321,9 @@ function payMatch(d,f){
 }
 function payResults(){
  const f=S.pf;const list=S.docs.filter(d=>payMatch(d,f)).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
- const tI=sum(list,d=>d.ttc),tP=sum(list,d=>paidFor(d.id)),tR=sum(list,d=>bal(d));
+ const tI=sum(list,d=>d.ttc),tP=sum(list,d=>docPaid(d)),tR=sum(list,d=>bal(d));
  const rows=list.map(d=>{const cl=S.clients.find(c=>c.id===d.clientId)||{};const st=docStatus(d);const pays=docPays(d);const last=pays.length?pays[pays.length-1].date:"-";
-  let out=`<tr><td>${esc(d.number)}</td><td>${esc(d.date)}</td><td>${esc(cl.name||"-")}</td><td>${esc(cl.ice||"-")}</td><td class="r">${fmtN(d.ttc)}</td><td class="r">${fmtN(paidFor(d.id))}</td><td class="r"><b>${fmtN(bal(d))}</b></td><td>${esc(STATUS_EN[st])}</td><td>${esc(last)}</td><td class="row"><button class="ghost" data-act="pay-toggle" data-id="${esc(d.id)}">Details</button>${bal(d)>0.005?`<button class="ghost" data-act="mail-remind" data-id="${esc(d.id)}">Reminder email</button>`:""}</td></tr>`;
+  let out=`<tr><td>${esc(d.number)}</td><td>${esc(d.date)}</td><td>${esc(cl.name||"-")}</td><td>${esc(cl.ice||"-")}</td><td class="r">${fmtN(d.ttc)}</td><td class="r">${fmtN(docPaid(d))}</td><td class="r"><b>${fmtN(bal(d))}</b></td><td>${esc(STATUS_EN[st])}</td><td>${esc(last)}</td><td class="row"><button class="ghost" data-act="pay-toggle" data-id="${esc(d.id)}">Details</button>${bal(d)>0.005?`<button class="ghost" data-act="mail-remind" data-id="${esc(d.id)}">Reminder email</button>`:""}</td></tr>`;
   if(S.payOpen[d.id]){let run=num(d.ttc);const det=pays.map(p=>{run-=num(p.amount);return `<tr><td></td><td>${esc(p.date)}</td><td colspan="2">${esc(p.mode)} ${esc(p.ref?"| "+p.ref:"")}</td><td class="r">${fmtN(p.amount)}</td><td colspan="2" class="muted">Balance after: ${fmtN(run)}</td><td colspan="3" class="act"><button class="ghost" data-act="gedit" data-col="payments" data-id="${esc(p.id)}">Edit</button><button class="danger-txt" data-act="delpay" data-id="${esc(p.id)}">Delete</button></td></tr>`}).join("");
    out+=det||`<tr><td></td><td colspan="9" class="muted">No payments yet.</td></tr>`}
   return out}).join("");
@@ -2331,7 +2332,7 @@ function payResults(){
 async function exportPay(fmt){
  const list=S.docs.filter(d=>payMatch(d,S.pf));
  const head=["Invoice","Invoice date","Customer","ICE","Total TTC","Paid","Remaining","Status","Products"];
- const rows=list.map(d=>{const cl=S.clients.find(c=>c.id===d.clientId)||{};return [d.number,d.date,cl.name||"",cl.ice||"",d.ttc,paidFor(d.id),r2(bal(d)),STATUS_EN[docStatus(d)],(d.lines||[]).map(l=>l.desc).join("; ")]});
+ const rows=list.map(d=>{const cl=S.clients.find(c=>c.id===d.clientId)||{};return [d.number,d.date,cl.name||"",cl.ice||"",d.ttc,docPaid(d),r2(bal(d)),STATUS_EN[docStatus(d)],(d.lines||[]).map(l=>l.desc).join("; ")]});
  const ph=["Invoice","Payment date","Amount","Mode","Reference"];
  const prow=list.flatMap(d=>docPays(d).map(p=>[d.number,p.date,p.amount,p.mode,p.ref||""]));
  if(fmt==="csv")return saveFile("payments.csv",toCsv([head,...rows,[],ph,...prow]));
@@ -3180,7 +3181,7 @@ function exporters(){
   bank:{name:"bank-lines",headers:["Date","Label","Reference","Amount","Matched"],rows:()=>lbFilter("bank",S.bankLines,BANK_CFG).map(l=>[l.date,l.label,l.ref,l.amount,l.matched?"Yes":"No"])},
   stock:{name:"stock",headers:["Product","Location","Quantity","Reorder at"],rows:()=>lbFilter("stock",S.stock,STOCK_CFG).map(x=>[x.name,x.location,x.qty,x.reorder])},
   tasks:{name:"tasks",headers:["Task","Due","Done"],rows:()=>lbFilter("tasks",S.tasks,TASK_CFG).map(t=>[t.title,t.due,t.done?"Yes":"No"])},
-  pay:{name:"payments",headers:["Invoice","Date","Customer","ICE","Total TTC","Paid","Remaining","Status"],rows:()=>S.docs.filter(d=>payMatch(d,S.pf)).map(d=>{const cl=S.clients.find(c=>c.id===d.clientId)||{};return [d.number,d.date,cl.name||"",cl.ice||"",d.ttc,paidFor(d.id),r2(bal(d)),STATUS_EN[docStatus(d)]]})}
+  pay:{name:"payments",headers:["Invoice","Date","Customer","ICE","Total TTC","Paid","Remaining","Status"],rows:()=>S.docs.filter(d=>payMatch(d,S.pf)).map(d=>{const cl=S.clients.find(c=>c.id===d.clientId)||{};return [d.number,d.date,cl.name||"",cl.ice||"",d.ttc,docPaid(d),r2(bal(d)),STATUS_EN[docStatus(d)]]})}
  };
 }
 function exportInline(key){return `<span class="lb-export"><select name="exfmt_${key}" title="Export this list">${[["xlsx","Excel (.xlsx)"],["csv","CSV (.csv)"],["pdf","PDF (.pdf)"],["doc","Word (.doc)"],["html","HTML (.html)"],["json","JSON (.json)"]].map(([v,l])=>`<option value="${v}">${l}</option>`).join("")}</select><button type="button" data-act="exp-gen" data-k="${key}">Export</button></span>`}
