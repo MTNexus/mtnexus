@@ -2347,7 +2347,7 @@ async function importPayments(text){
  banner(ok+" payment(s) imported."+(bad.length?" Skipped: "+bad.join("; "):""));
 }
 function reminderMail(d){
- const c=company();const cl=S.clients.find(x=>x.id===d.clientId)||{};const paid=paidFor(d.id),rem=bal(d);
+ const c=company();const cl=S.clients.find(x=>x.id===d.clientId)||{};const paid=paidFor(d.id)+num(d.prepaid),rem=num(d.ttc)-paid;
  const due=d.due?` avant le ${d.due}`:"";
  const subject=`Rappel de paiement - Facture ${d.number} - ${c.name}`;
  const body=`Bonjour ${cl.name||""},
@@ -2619,7 +2619,7 @@ function docHTML(d){if(d.type==="bl")return blHTML(d);
  const lines=(d.lines||[]).map(l=>{const t=lineNet(l);return `<tr><td class="ds">${esc(l.desc)}${num(l.disc)?`<div class="rf">Discount ${num(l.disc)}%</div>`:""}</td><td>${esc(l.ref||"-")}</td><td>${esc(l.billing||"-")}</td><td class="c">${num(l.rate)}%</td><td class="c">${esc(l.qty)}</td><td class="r">${fmtN(l.pu)}</td><td class="r">${fmtN(t)}</td></tr>`}).join("");
  const rates=[...new Set((d.lines||[]).map(l=>num(l.rate)))];
  const tvaRows=rates.map(r=>{const base=sum((d.lines||[]).filter(l=>num(l.rate)===r),l=>lineNet(l))*(1-num(d.gdisc)/100);return `<tr><td>Total TVA ${r}% :</td><td class="r">${fmtN(r2(base*r/100))}</td></tr>`}).join("");
- const paid=paidFor(d.id)+(S.docs.some(x=>x.id===d.id)?0:num(d.prepaid)),rest=num(d.ttc)-paid;
+ const paid=paidFor(d.id)+num(d.prepaid),rest=num(d.ttc)-paid;
  const pays=isFac?docPays(d):[];const showPaid=isFac&&(!!d.partial||paidFor(d.id)>0||num(d.prepaid)>0);
  const payRows=pays.map(p=>`<tr><td>${esc(p.date)}</td><td class="r">${fmtN(p.amount)}</td><td>Virement bancaire</td></tr>`).join("");
  return `<div id="print-area">
@@ -2986,7 +2986,7 @@ function buildPdf(d){
  tot("Total HT :",fmtN(d.ht));
  [...new Set((d.lines||[]).map(l=>num(l.rate)))].forEach(r=>{const base=sum((d.lines||[]).filter(l=>num(l.rate)===r),l=>num(l.qty)*num(l.pu));tot("Total TVA "+r+"% :",fmtN(r2(base*r/100)))});
  tot("Total TTC",fmtN(d.ttc),true);
- if(d.type==="facture"){tot("Payé",fmtN(paidFor(d.id)));tot("Reste à payer",fmtN(bal(d)),true)}
+ if(d.type==="facture"){tot("Payé",fmtN(paidFor(d.id)+num(d.prepaid)));tot("Reste à payer",fmtN(num(d.ttc)-paidFor(d.id)-num(d.prepaid)),true)}
  let by=y+6;pdf.setFont("helvetica","bold");pdf.text("Conditions de règlement :",12,by);pdf.setFont("helvetica","normal");by+=5;
  pdf.text(pdf.splitTextToSize(d.terms||c.terms||"",120),12,by);by+=10;
  pdf.setFont("helvetica","bold");pdf.text("Règlement par virement sur le compte bancaire suivant :",12,by);pdf.setFont("helvetica","normal");by+=5;
@@ -5512,6 +5512,7 @@ async function buildDocPdfTextK(lib, d, opts, kScale){
   txt('Total HT :',tx+8,y-10,9);right(fmt(ht),M+tableW-6,y-10,9);y-=15;
   for(const v of vat){txt('Total TVA '+v.r+'% :',tx+8,y-10,9);right(fmt(v.v),M+tableW-6,y-10,9);y-=14}
   rect(tx,y-19,230,19,TEAL);txt('Total TTC',tx+8,y-13,9.5,FB,WHITE);right(fmt(ttc),M+tableW-6,y-13,9.5,FB,WHITE);y-=28;
+  if(d.docType==='facture'&&Number(d.paid)>0){txt('Payé',tx+8,y-10,9);right(fmt(d.paid),M+tableW-6,y-10,9);y-=14;txt('Reste à payer',tx+8,y-10,9,FB);right(fmt(d.rest),M+tableW-6,y-10,9,FB);y-=16}
   // Caption and stamp / signature (large, under the totals)
   txt('Cachet, Date, Signature et mention « Bon pour Accord »',tx,y-8,7.5,F,GREY);
   const imgTop=y-16, SW=215, SHh=105, sigBottom=imgTop-SHh;
@@ -5791,7 +5792,7 @@ function mfaAsk(opts,verify){
     box.innerHTML='<div style="background:#fff;border-radius:16px;padding:22px;max-width:400px;width:100%;color:#0b1f3a;font-family:system-ui,sans-serif;box-sizing:border-box">'
       +'<h3 style="margin:0 0 8px;font-size:17px">'+(opts.enroll?"Set up two-step sign-in / Configurer la double vérification":"Two-step sign-in / Double vérification")+'</h3>'
       +(opts.enroll?'<p style="font-size:13px;margin:0 0 10px">1. Open Microsoft Authenticator, tap <b>+</b>, then <b>Other account</b>, and scan this code. / Ouvrez Microsoft Authenticator, appuyez sur <b>+</b> puis <b>Autre compte</b>, et scannez ce code.</p>'
-        +'<div style="text-align:center;margin:8px 0">'+mfaQrHtml(opts.qr)+'</div>'
+        +'<div id="mfaQr" style="text-align:center;margin:8px 0;min-height:200px"></div>'
         +'<p style="font-size:12px;word-break:break-all;margin:0 0 10px">Or enter this key / Ou saisissez cette clé : <b>'+esc(opts.secret||"")+'</b></p>'
         +'<p style="font-size:13px;margin:0 0 8px">2. Type the 6-digit code shown. / Saisissez le code à 6 chiffres affiché.</p>'
         :'<p style="font-size:13px;margin:0 0 10px">Open Microsoft Authenticator and type the 6-digit code for MT Nexus. / Ouvrez Microsoft Authenticator et saisissez le code à 6 chiffres de MT Nexus.</p>')
@@ -5799,6 +5800,7 @@ function mfaAsk(opts,verify){
       +'<p id="mfaErr" style="color:#b91c1c;font-size:13px;min-height:18px;margin:8px 0"></p>'
       +'<div style="display:flex;gap:8px"><button id="mfaOk" type="button" style="flex:1;height:44px;background:#0f766e;color:#ffffff;border:0;border-radius:10px;font-weight:600;cursor:pointer">Verify / Vérifier</button><button id="mfaNo" type="button" style="height:44px;background:#ffffff;color:#0b1f3a;border:1px solid #cbd5e1;border-radius:10px;cursor:pointer;padding:0 14px">Cancel / Annuler</button></div></div>';
     document.body.appendChild(box);
+    if(opts.enroll)mfaRenderQr(opts);
     const input=box.querySelector("#mfaCode");input.focus();
     const err=(m)=>{box.querySelector("#mfaErr").textContent=m};
     const submit=async()=>{
@@ -5939,7 +5941,7 @@ async function supaSignIn(email,password){
     const er=await fetch(SUPA_URL+"/auth/v1/factors",{method:"POST",headers:mfaHeaders(first),body:JSON.stringify({factor_type:"totp",friendly_name:"MT Nexus "+Date.now(),issuer:"MT Nexus"})});
     const ej=await er.json().catch(()=>({}));
     if(!er.ok||!ej.id)throw new Error(ej.msg||"Could not set up two-step sign-in. / Configuration impossible.");
-    session=await mfaAsk({enroll:true,qr:ej.totp&&ej.totp.qr_code,secret:ej.totp&&ej.totp.secret},code=>mfaChallengeAndVerify(first,ej.id,code));
+    session=await mfaAsk({enroll:true,qr:ej.totp&&ej.totp.qr_code,secret:ej.totp&&ej.totp.secret,uri:ej.totp&&ej.totp.uri},code=>mfaChallengeAndVerify(first,ej.id,code));
   }
   const dev=await deviceCheckFor(session.access_token);
   if(!dev.allowed){
@@ -6048,6 +6050,37 @@ function blInvoiceOptions(filter){
     sel.innerHTML='<option value="">— none / aucune —</option>'+list.map(x=>'<option value="'+esc(x.id)+'"'+(x.id===keep?" selected":"")+'>'+esc(x.number||"")+' · '+esc((S.clients.find(c=>c.id===x.clientId)||{}).name||"")+'</option>').join("");
   });
 }}
+
+/* ===== v354: QR code drawn from the setup link; "Create invoice" button in the offer editor ===== */
+function mfaRenderQr(opts){
+  const el=document.getElementById("mfaQr");if(!el)return;
+  if(!opts.uri||typeof qrcode!=="function"){
+    if(opts.uri&&typeof qrcode!=="function"){const sc=document.createElement("script");sc.src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js";sc.onload=()=>mfaRenderQr(opts);sc.onerror=()=>{el.innerHTML=mfaQrHtml(opts.qr)};document.head.appendChild(sc);return}
+    el.innerHTML=mfaQrHtml(opts.qr);return;
+  }
+  try{const q=qrcode(0,"M");q.addData(opts.uri);q.make();el.innerHTML='<div style="width:200px;height:200px;margin:0 auto">'+q.createSvgTag({cellSize:5,margin:2,scalable:true})+'</div>'}
+  catch(e){el.innerHTML=mfaQrHtml(opts.qr)}
+}
+async function offerToInvoice(){
+  if(!ED||ED.type!=="devis"){toast("Open an offer first. / Ouvrez d'abord une offre.");return}
+  await saveEditor("brouillon");
+  const off=ED&&ED.id?S.docs.find(x=>x.id===ED.id):null;
+  if(!off){toast("Save the offer first. / Enregistrez d'abord l'offre.");return}
+  await convertDoc(off,"facture");
+  toast("Invoice draft created from this offer. / Brouillon de facture créé à partir de cette offre.");
+}
+{const _d6=drawEditor;drawEditor=function(){_d6();
+  if(!ED||ED.type!=="devis")return;
+  const save=document.querySelector('[data-act="ed-save"]');
+  if(!save||document.querySelector('[data-act="ed-invoice"]'))return;
+  const b=document.createElement("button");b.type="button";b.dataset.act="ed-invoice";b.className=save.className||"";
+  b.textContent="Create invoice / Créer la facture";b.title="Create an invoice draft from this offer";
+  save.parentNode.insertBefore(b,save.nextSibling);
+}}
+document.addEventListener("click",e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-act="ed-invoice"]');if(!b)return;e.stopImmediatePropagation();offerToInvoice()},true);
+
+/* ===== v355: "Already paid" counts on the invoice (print, PDF, email); combined with v354 ===== */
+{const _tpd=textPdfDoc;textPdfDoc=function(d){const o=_tpd(d);const paid=paidFor(d.id)+num(d.prepaid);o.paid=paid;o.rest=num(d.ttc)-paid;o.docType=d.type;return o}}
 function subscribe(){
  ["clients","products","docs","payments","achats","vendors","posts","connectors","orders","distributors","stock","serials","bankLines","tasks","trash"].forEach(c=>{
   db.collection(c).onSnapshot(snap=>{S[c]=snap.docs.filter(d=>d.exists).map(d=>({...d.data(),id:d.id}));S.loaded[c]=true;render();if(S.pendingView&&S.docs.find(x=>x.id===S.pendingView)){const pv=S.pendingView;S.pendingView=null;openView(pv)}
