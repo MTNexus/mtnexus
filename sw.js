@@ -1,7 +1,7 @@
 // MT Nexus service worker: caches the app shell and the PDF/Excel libraries so the app opens offline.
 // Database requests (Supabase) are never intercepted, so they always go straight to the server.
 // Bump CACHE when index.html changes.
-const CACHE = 'mtnexus-shell-v352';
+const CACHE = 'mtnexus-shell-v353';
 const SHELL = ['./', './index.html', './manifest.json', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 const LIB_HOSTS = ['cdn.jsdelivr.net', 'cdnjs.cloudflare.com'];
 

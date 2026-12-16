@@ -1,0 +1,10 @@
+MFA AND AUTOMATIC SIGN-OUT: ONE-TIME SETUP IN SUPABASE (do this before applying the app)
+1. Supabase dashboard > Authentication > Sign In / Providers (or "Multi-Factor"): turn ON
+   "Time-based one-time passwords (TOTP)". Microsoft Authenticator uses this standard.
+   If the option is not visible on the Free plan, tell me and we will choose another method.
+2. No SQL is needed for MFA.
+3. Test on a test user first: sign in, link Microsoft Authenticator, sign out, sign in again with the code.
+
+Automatic sign-out: staff are signed out after 24 hours without activity, or 24 hours after signing in.
+The admin is never signed out automatically.
+Note: this rule runs in the app. A closed browser is signed out when the app next opens.

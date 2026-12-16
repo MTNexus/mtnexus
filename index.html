@@ -5776,7 +5776,14 @@ document.addEventListener("click",async e=>{
 const MFA_IDLE_MS=24*3600*1000;
 let MFA_ROLE=null, MFA_TIMER=null;
 const mfaHeaders=(tok)=>({apikey:SUPA_KEY,Authorization:"Bearer "+tok,"Content-Type":"application/json"});
-function mfaQrHtml(q){if(!q)return"";if(/^\s*<svg/i.test(q))return q;return '<img src="'+esc(q)+'" alt="QR" style="width:200px;height:200px">'}
+function mfaQrHtml(q){
+  if(!q)return "";
+  let svg=null;
+  if(/^\s*<svg/i.test(q))svg=q;
+  else if(/^data:image\/svg\+xml/i.test(q)){const i=q.indexOf(",");let body=i>=0?q.slice(i+1):"";try{body=decodeURIComponent(body)}catch(e){}svg=body}
+  if(svg&&/<svg/i.test(svg))return '<div style="width:200px;height:200px;margin:0 auto">'+svg.replace(/<svg/i,'<svg style="width:200px;height:200px"')+'</div>';
+  return '<p style="font-size:12px;color:#64748b">QR code unavailable: use the key below. / QR indisponible : utilisez la clé ci-dessous.</p>';
+}
 function mfaAsk(opts,verify){
   return new Promise((resolve,reject)=>{
     const box=document.createElement("div");box.id="mfaBox";
@@ -5928,7 +5935,8 @@ async function supaSignIn(email,password){
   if(verified){
     session=await mfaAsk({enroll:false},code=>mfaChallengeAndVerify(first,verified.id,code));
   }else{
-    const er=await fetch(SUPA_URL+"/auth/v1/factors",{method:"POST",headers:mfaHeaders(first),body:JSON.stringify({factor_type:"totp",friendly_name:"MT Nexus",issuer:"MT Nexus"})});
+    for(const old of (user.factors||[]).filter(f=>f.status!=="verified")){try{await fetch(SUPA_URL+"/auth/v1/factors/"+old.id,{method:"DELETE",headers:mfaHeaders(first)})}catch(e){}}
+    const er=await fetch(SUPA_URL+"/auth/v1/factors",{method:"POST",headers:mfaHeaders(first),body:JSON.stringify({factor_type:"totp",friendly_name:"MT Nexus "+Date.now(),issuer:"MT Nexus"})});
     const ej=await er.json().catch(()=>({}));
     if(!er.ok||!ej.id)throw new Error(ej.msg||"Could not set up two-step sign-in. / Configuration impossible.");
     session=await mfaAsk({enroll:true,qr:ej.totp&&ej.totp.qr_code,secret:ej.totp&&ej.totp.secret},code=>mfaChallengeAndVerify(first,ej.id,code));
@@ -6009,6 +6017,37 @@ document.addEventListener("click",async e=>{
   if(b=hit('[data-da-reject]')){e.stopImmediatePropagation();if(!confirm("Reject this device? / Refuser cet appareil ?"))return;const r=await adminUsersCall({action:"reject_device",row_id:b.dataset.daReject});setAdminMsg(r.ok?"Rejected. / Refusé.":(r.data.error||"Failed"));await devicesLoad(card,USER_DEV);return}
   if(b=hit('[data-da-forget]')){e.stopImmediatePropagation();if(!confirm("Remove this device record? / Supprimer cet enregistrement ?"))return;const r=await adminUsersCall({action:"forget_device",row_id:b.dataset.daForget});setAdminMsg(r.ok?"Removed. / Supprimé.":(r.data.error||"Failed"));await devicesLoad(card,USER_DEV);return}
 },true);
+
+/* ===== v353: delivery note is optional ("Not this time"), BL number fixed, invoice search on the BL form ===== */
+function askBLChoice(msg){return new Promise(res=>{const d=document.createElement("div");d.className="askbox-wrap";d.innerHTML='<div class="askbox" role="dialog" aria-modal="true"><p>'+esc(msg)+'</p><div class="row" style="justify-content:flex-end;gap:8px;flex-wrap:wrap"><button type="button" class="ghost" data-ask="0">Not this time / Pas cette fois</button><button type="button" data-ask="1">Download BL / Télécharger le BL</button></div></div>';document.body.appendChild(d);d.addEventListener("click",e=>{const b=e.target.closest("[data-ask]");if(!b)return;d.remove();res(b.dataset.ask==="1")});const ok=d.querySelector('[data-ask="1"]');if(ok)ok.focus()})}
+{const _ac=askConfirm;askConfirm=function(msg){if(/delivery note/i.test(String(msg)))return askBLChoice(msg);return _ac(msg)}}
+// The delivery note built from an invoice gets its next number (it is only a download, nothing is saved)
+{const _bfi=blForInvoice;blForInvoice=function(d){const b=_bfi(d);if(!b.id)b.number=nextNumber("bl",d.date);return b}}
+// Invoice search on the delivery note: type an invoice number, offer number, customer, product or vendor
+function blInvoiceSearchText(d){
+  const cl=S.clients.find(c=>c.id===d.clientId)||{};
+  const dv=d.linkedDevisId?S.docs.find(x=>x.id===d.linkedDevisId):null;
+  const parts=[d.number,dv?dv.number:"",cl.name,cl.ice,(d.lines||[]).map(l=>[l.desc,l.ref,l.vendor].join(" ")).join(" ")];
+  return parts.filter(Boolean).join(" ").toLowerCase();
+}
+function blInvoiceOptions(filter){
+  const q=String(filter||"").trim().toLowerCase();
+  return S.docs.filter(x=>x.type==="facture"&&(!q||blInvoiceSearchText(x).includes(q)));
+}
+{const _dre=drawEditor;drawEditor=function(){_dre();
+  if(!ED||ED.type!=="bl")return;
+  const sel=document.querySelector('select[name="linkedInvoiceId"], #linkedInvoiceId, [data-f="linkedInvoiceId"]');
+  if(!sel||sel.dataset.searchInit)return;
+  sel.dataset.searchInit="1";
+  const box=document.createElement("input");box.type="search";box.placeholder="Search invoice: number, offer, customer, product, vendor / Rechercher";
+  box.style.cssText="width:100%;height:36px;padding:0 10px;border:1px solid #cbd5e1;border-radius:10px;box-sizing:border-box;margin-bottom:6px";
+  sel.parentNode.insertBefore(box,sel);
+  box.addEventListener("input",()=>{
+    const keep=sel.value;
+    const list=blInvoiceOptions(box.value);
+    sel.innerHTML='<option value="">— none / aucune —</option>'+list.map(x=>'<option value="'+esc(x.id)+'"'+(x.id===keep?" selected":"")+'>'+esc(x.number||"")+' · '+esc((S.clients.find(c=>c.id===x.clientId)||{}).name||"")+'</option>').join("");
+  });
+}}
 function subscribe(){
  ["clients","products","docs","payments","achats","vendors","posts","connectors","orders","distributors","stock","serials","bankLines","tasks","trash"].forEach(c=>{
   db.collection(c).onSnapshot(snap=>{S[c]=snap.docs.filter(d=>d.exists).map(d=>({...d.data(),id:d.id}));S.loaded[c]=true;render();if(S.pendingView&&S.docs.find(x=>x.id===S.pendingView)){const pv=S.pendingView;S.pendingView=null;openView(pv)}
