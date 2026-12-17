@@ -2255,7 +2255,8 @@ function inQ(date,q){if(!date)return false;const d=String(date).slice(0,10);if(/
 const sum=(arr,f)=>arr.reduce((s,x)=>s+num(f(x)),0);
 const name=id=>(S.clients.find(c=>c.id===id)||{}).name||"-";
 const paidFor=id=>sum(S.payments.filter(p=>p.docId===id),p=>p.amount);
-const docPaid=d=>paidFor(d.id)+num(d.prepaid);
+const lastPaymentOf=id=>{const ps=S.payments.map((p,i)=>({p,i})).filter(x=>x.p.docId===id);if(!ps.length)return null;ps.sort((a,b)=>String(a.p.date||"").localeCompare(String(b.p.date||""))||a.i-b.i);let run=0;for(const x of ps){run=x.p.combine?run+num(x.p.amount):num(x.p.amount)}return run};
+const docPaid=d=>{const lp=lastPaymentOf(d.id);return lp!=null?lp:num(d.prepaid)};
 const bal=d=>num(d.ttc)-docPaid(d);
 const fld=(n,l,req)=>`<label>${l}<input name="${n}" ${req?"required":""}></label>`;
 const body=d=>{const{id,...b}=d;return b};
@@ -2348,7 +2349,7 @@ async function importPayments(text){
  banner(ok+" payment(s) imported."+(bad.length?" Skipped: "+bad.join("; "):""));
 }
 function reminderMail(d){
- const c=company();const cl=S.clients.find(x=>x.id===d.clientId)||{};const paid=paidFor(d.id)+num(d.prepaid),rem=num(d.ttc)-paid;
+ const c=company();const cl=S.clients.find(x=>x.id===d.clientId)||{};const paid=docPaid(d),rem=num(d.ttc)-paid;
  const due=d.due?` avant le ${d.due}`:"";
  const subject=`Rappel de paiement - Facture ${d.number} - ${c.name}`;
  const body=`Bonjour ${cl.name||""},
@@ -2457,7 +2458,7 @@ function vPay(){
  const f=S.pf;const open=S.docs.filter(d=>d.type==="facture"&&d.status==="emise"&&bal(d)>0.005);
  const opts=open.map(d=>`<option value="${esc(d.id)}">${esc(d.number)} | ${esc(name(d.clientId))} | balance ${fmtN(bal(d))}</option>`).join("");
  const stOpts=[["all","All"],["unpaid","Unpaid"],["partial","Partial"],["overdue","Overdue"],["paid","Paid"]].map(([k,l])=>`<option value="${k}" ${f.status===k?"selected":""}>${l}</option>`).join("");
- return `<div class="card"><h3>Record a payment</h3>${open.length?`<form data-form="pay" class="grid"><label>Invoice<select name="docId">${opts}</select></label><label>Amount MAD<input name="amount" type="number" step="0.01" required></label><label>Date<input name="date" type="date" value="${today()}" required></label><label>${esc(bi("Mode"))}<select name="mode"><option value="Bank transfer">${esc(bi("Bank transfer"))}</option></select></label><label>Reference<input name="ref"></label><div><button>Save payment</button></div></form>`:'<h3>Record a payment</h3><p class="muted">No open invoices. Issue an invoice first.</p>'}</div>
+ return `<div class="card"><h3>Record a payment</h3>${open.length?`<form data-form="pay" class="grid"><label>Invoice<select name="docId">${opts}</select></label><label>Amount MAD<input name="amount" type="number" step="0.01" required></label><label>Date<input name="date" type="date" value="${today()}" required></label><label>${esc(bi("Mode"))}<select name="mode"><option value="Bank transfer">${esc(bi("Bank transfer"))}</option></select></label><label>Reference<input name="ref"></label><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="combine" value="1"> Add to the earlier payment on this invoice / Ajouter au paiement précédent (cumul)</label><div><button>Save payment</button></div></form>`:'<h3>Record a payment</h3><p class="muted">No open invoices. Issue an invoice first.</p>'}</div>
  <div class="card"><h3>Search and filter</h3><div class="grid">
   <label style="grid-column:span 2">Search: client, ICE, product, vendor, invoice number<input name="pf_q" value="${esc(f.q)}" placeholder="e.g. 004010125 or Dell or FAC-2026"></label>
   <label>Invoice date from<input type="date" name="pf_from" value="${esc(f.from)}"></label>
@@ -2620,8 +2621,8 @@ function docHTML(d){if(d.type==="bl")return blHTML(d);
  const lines=(d.lines||[]).map(l=>{const t=lineNet(l);return `<tr><td class="ds">${esc(l.desc)}${num(l.disc)?`<div class="rf">Discount ${num(l.disc)}%</div>`:""}</td><td>${esc(l.ref||"-")}</td><td>${esc(l.billing||"-")}</td><td class="c">${num(l.rate)}%</td><td class="c">${esc(l.qty)}</td><td class="r">${fmtN(l.pu)}</td><td class="r">${fmtN(t)}</td></tr>`}).join("");
  const rates=[...new Set((d.lines||[]).map(l=>num(l.rate)))];
  const tvaRows=rates.map(r=>{const base=sum((d.lines||[]).filter(l=>num(l.rate)===r),l=>lineNet(l))*(1-num(d.gdisc)/100);return `<tr><td>Total TVA ${r}% :</td><td class="r">${fmtN(r2(base*r/100))}</td></tr>`}).join("");
- const paid=paidFor(d.id)+num(d.prepaid),rest=num(d.ttc)-paid;
- const pays=isFac?docPays(d):[];const showPaid=isFac&&(!!d.partial||paidFor(d.id)>0||num(d.prepaid)>0);
+ const paid=docPaid(d),rest=num(d.ttc)-paid;
+ const pays=isFac?docPays(d):[];const showPaid=isFac&&(!!d.partial||docPaid(d)>0);
  const payRows=pays.map(p=>`<tr><td>${esc(p.date)}</td><td class="r">${fmtN(p.amount)}</td><td>Virement bancaire</td></tr>`).join("");
  return `<div id="print-area">
  <table class="rt-head"><tr><td class="rt-logo"><img src="${logo?logo.src:""}" class="doclogo" alt="MT Nexus"><div class="slogan">${esc(c.slogan)}</div><div class="svc">${svc.map(x=>`<span>${x}</span>`).join("")}</div></td><td class="rt-title"><div class="doctype">${isDevis?"PROPOSITION : SO#"+esc(compactDate(d.date)):esc(title)+(d.number?" "+esc(d.number):(isFac||d.status!=="brouillon"?"":" "+esc("BROUILLON")))}</div><div>${isDevis?"Date de proposition":"Date facturation"} : ${esc(d.date)}</div>${d.due?`<div>${isDevis?"Date de fin de validité":"Date échéance"} : ${esc(d.due)}</div>`:""}${d.ref?`<div>Réf. proposition commerciale : ${esc(d.ref)}</div>`:""}</td></tr></table>
@@ -2987,7 +2988,7 @@ function buildPdf(d){
  tot("Total HT :",fmtN(d.ht));
  [...new Set((d.lines||[]).map(l=>num(l.rate)))].forEach(r=>{const base=sum((d.lines||[]).filter(l=>num(l.rate)===r),l=>num(l.qty)*num(l.pu));tot("Total TVA "+r+"% :",fmtN(r2(base*r/100)))});
  tot("Total TTC",fmtN(d.ttc),true);
- if(d.type==="facture"){tot("Payé",fmtN(paidFor(d.id)+num(d.prepaid)));tot("Reste à payer",fmtN(num(d.ttc)-paidFor(d.id)-num(d.prepaid)),true)}
+ if(d.type==="facture"){tot("Payé",fmtN(docPaid(d)));tot("Reste à payer",fmtN(num(d.ttc)-docPaid(d)),true)}
  let by=y+6;pdf.setFont("helvetica","bold");pdf.text("Conditions de règlement :",12,by);pdf.setFont("helvetica","normal");by+=5;
  pdf.text(pdf.splitTextToSize(d.terms||c.terms||"",120),12,by);by+=10;
  pdf.setFont("helvetica","bold");pdf.text("Règlement par virement sur le compte bancaire suivant :",12,by);pdf.setFont("helvetica","normal");by+=5;
@@ -3739,7 +3740,7 @@ function vendorMarginOf(name){const r=(S.vendors||[]).find(x=>x.name===name&&!x.
 
 /* ===== v127: partial invoicing, an invoice from an existing offer, and an invoice from an uploaded offer ===== */
 function parseOfferText(t){const out=[];String(t||"").split(/\n+/).forEach(raw=>{const line=raw.replace(/\s+/g," ").trim();if(!line)return;const nums=[...line.matchAll(/\d{1,3}(?:[ \u00a0.]\d{3})*(?:[.,]\d+)?|\d+(?:[.,]\d+)?/g)];if(nums.length<2)return;const toN=x=>Number(String(x).replace(/[ \u00a0]/g,"").replace(",","."));const pu=toN(nums[nums.length-2][0]);let qty=1;if(nums.length>=3){const q=toN(nums[nums.length-3][0]);if(Number.isInteger(q)&&q>0&&q<=9999)qty=q}const cut=nums.length>=3?nums[nums.length-3].index:nums[nums.length-2].index;const desc=(line.slice(0,cut).trim())||line.slice(0,nums[0].index).trim();if(!desc||!(pu>0))return;out.push({desc:desc,qty:qty,pu:r2(pu),cost:0,rate:20,disc:0,billing:"",validity:"",ref:""})});return out}
-function invBalUpdate(){const el=document.getElementById("invBal");if(!el||!ED)return;readEditor();const t=totals((ED.lines||[]).filter(l=>l.desc&&num(l.qty)>0),ED.gdisc);const paid=num(ED.prepaid);const rem=t.ttc-paid;const f=n=>fmtN(r2(n));el.innerHTML=`<h3>Paid and remaining / Payé et reste à payer</h3><div class="ib-row"><span>Total TTC</span><b>${f(t.ttc)} MAD</b></div><div class="ib-row"><span>Already paid</span><b>${f(paid)} MAD</b></div><div class="ib-row ib-rem ${rem>0.005?"due":"done"}"><span>Remaining to pay</span><b>${f(rem)} MAD</b></div><p class="muted small">Both figures are printed on the invoice.</p>`}
+function invBalUpdate(){const el=document.getElementById("invBal");if(!el||!ED)return;readEditor();const t=totals((ED.lines||[]).filter(l=>l.desc&&num(l.qty)>0),ED.gdisc);const paid=docPaid(ED);const rem=t.ttc-paid;const f=n=>fmtN(r2(n));el.innerHTML=`<h3>Paid and remaining / Payé et reste à payer</h3><div class="ib-row"><span>Total TTC</span><b>${f(t.ttc)} MAD</b></div><div class="ib-row"><span>Already paid (payments + amount above)</span><b>${f(paid)} MAD</b></div><div class="ib-row ib-rem ${rem>0.005?"due":"done"}"><span>Remaining to pay</span><b>${f(rem)} MAD</b></div><p class="muted small">Both figures are printed on the invoice.</p>`}
 function invTools(){const f=document.getElementById("edf");if(!f||!ED)return;const old=document.getElementById("invRow");if(old)old.remove();if(ED.type!=="facture")return;
  const offers=S.docs.filter(d=>d.type==="devis").sort((a,b)=>String(b.date).localeCompare(String(a.date)));
  const row=document.createElement("div");row.id="invRow";row.className="split-inv";
@@ -6081,7 +6082,9 @@ async function offerToInvoice(){
 document.addEventListener("click",e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-act="ed-invoice"]');if(!b)return;e.stopImmediatePropagation();offerToInvoice()},true);
 
 /* ===== v355: "Already paid" counts on the invoice (print, PDF, email); combined with v354 ===== */
-{const _tpd=textPdfDoc;textPdfDoc=function(d){const o=_tpd(d);const paid=paidFor(d.id)+num(d.prepaid);o.paid=paid;o.rest=num(d.ttc)-paid;o.docType=d.type;return o}}
+{const _tpd=textPdfDoc;textPdfDoc=function(d){const o=_tpd(d);const paid=docPaid(d);o.paid=paid;o.rest=num(d.ttc)-paid;o.docType=d.type;return o}}
+
+/* ===== v357: the editor's "Already paid" = recorded payments + the amount above (same as the PDF) ===== */
 function subscribe(){
  ["clients","products","docs","payments","achats","vendors","posts","connectors","orders","distributors","stock","serials","bankLines","tasks","trash"].forEach(c=>{
   db.collection(c).onSnapshot(snap=>{S[c]=snap.docs.filter(d=>d.exists).map(d=>({...d.data(),id:d.id}));S.loaded[c]=true;render();if(S.pendingView&&S.docs.find(x=>x.id===S.pendingView)){const pv=S.pendingView;S.pendingView=null;openView(pv)}
@@ -6323,7 +6326,7 @@ document.addEventListener("submit",async e=>{
   if(k==="distributor"){const n=(v.name||"").trim();if(!n)return banner("Distributor name required");if(S.distributors.some(x=>x.name.toLowerCase()===n.toLowerCase())){S.distErr=n;render();return}S.distErr="";await put("distributors",uid(),{name:n,city:v.city||"",contact:v.contact||"",phone:v.phone||""});f.reset();return}
   if(k==="order"){if(!v.distributor)return banner("Choose a distributor first. Add one above if needed.");await put("orders",uid(),{distributor:v.distributor,date:v.date||today(),ref:v.ref||"",vendor:v.vendor||"",items:v.items||"",amount:r2(num(v.amount)),expected:v.expected||"",status:"placed",notes:v.notes||""});f.reset();return}
   if(k==="achat"){const cur=v.cur||"MAD";const fx=cur==="MAD"?1:num(company()["fx"+cur]);if(!fx)return banner("Set the "+cur+" to MAD rate in Settings first.");const ht=r2(num(v.ht)*fx),rate=num(v.rate),tva=r2(ht*rate/100),ttc=r2(ht+tva);await put("achats",uid(),{supplier:v.supplier,supplierIce:v.supplierIce||"",ref:v.ref||"",date:v.date,ht,rate,tva,ttc,paid:r2(num(v.paid)),cur,amountCur:r2(num(v.ht)),fx})}
-  if(k==="pay"){const d=S.docs.find(x=>x.id===v.docId),amt=num(v.amount);if(!d||amt<=0)return banner("Invalid payment");if(amt>bal(d)+0.01)return banner("Amount is higher than the invoice balance");await put("payments",uid(),{docId:d.id,amount:r2(amt),date:v.date,mode:v.mode,ref:v.ref||""})}
+  if(k==="pay"){const d=S.docs.find(x=>x.id===v.docId),amt=num(v.amount);if(!d||amt<=0)return banner("Invalid payment");if(amt>bal(d)+0.01)return banner("Amount is higher than the invoice balance");await put("payments",uid(),{docId:d.id,amount:r2(amt),date:v.date,mode:v.mode,ref:v.ref||"",combine:!!v.combine})}
   if(k==="company"){const o={};["name","address","ice","if","rc","patente","cnss","phone","email","bankName","rib","bankAddress","accountHolder","terms","footer","defaultMargin","iban","fxEUR","fxUSD"].forEach(n=>o[n]=v[n]||"");await db.doc("settings/company").set({...S.company,...o})}
   if(!k.startsWith("q")&&k!=="custcon"){banner("");f.reset()}
  }catch(err){showErr(err)}
