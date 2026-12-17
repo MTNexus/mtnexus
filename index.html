@@ -2256,7 +2256,7 @@ const sum=(arr,f)=>arr.reduce((s,x)=>s+num(f(x)),0);
 const name=id=>(S.clients.find(c=>c.id===id)||{}).name||"-";
 const paidFor=id=>sum(S.payments.filter(p=>p.docId===id),p=>p.amount);
 const lastPaymentOf=id=>{const ps=S.payments.map((p,i)=>({p,i})).filter(x=>x.p.docId===id);if(!ps.length)return null;ps.sort((a,b)=>String(a.p.date||"").localeCompare(String(b.p.date||""))||a.i-b.i);let run=0;for(const x of ps){run=x.p.combine?run+num(x.p.amount):num(x.p.amount)}return run};
-const docPaid=d=>{const lp=lastPaymentOf(d.id);return lp!=null?lp:num(d.prepaid)};
+const docPaid=d=>{const ed=edLines(d);if(ed.length)return r2(ed.reduce((a,p)=>a+num(p.amount),0));const lp=lastPaymentOf(d.id);return lp!=null?lp:num(d.prepaid)};
 const bal=d=>num(d.ttc)-docPaid(d);
 const fld=(n,l,req)=>`<label>${l}<input name="${n}" ${req?"required":""}></label>`;
 const body=d=>{const{id,...b}=d;return b};
@@ -2622,7 +2622,7 @@ function docHTML(d){if(d.type==="bl")return blHTML(d);
  const rates=[...new Set((d.lines||[]).map(l=>num(l.rate)))];
  const tvaRows=rates.map(r=>{const base=sum((d.lines||[]).filter(l=>num(l.rate)===r),l=>lineNet(l))*(1-num(d.gdisc)/100);return `<tr><td>Total TVA ${r}% :</td><td class="r">${fmtN(r2(base*r/100))}</td></tr>`}).join("");
  const paid=docPaid(d),rest=num(d.ttc)-paid;
- const pays=isFac?docPays(d):[];const showPaid=isFac&&(!!d.partial||docPaid(d)>0);
+ const pays=isFac?edPaysList(d):[];const showPaid=isFac&&(!!d.partial||docPaid(d)>0);
  const payRows=pays.map(p=>`<tr><td>${esc(p.date)}</td><td class="r">${fmtN(p.amount)}</td><td>Virement bancaire</td></tr>`).join("");
  return `<div id="print-area">
  <table class="rt-head"><tr><td class="rt-logo"><img src="${logo?logo.src:""}" class="doclogo" alt="MT Nexus"><div class="slogan">${esc(c.slogan)}</div><div class="svc">${svc.map(x=>`<span>${x}</span>`).join("")}</div></td><td class="rt-title"><div class="doctype">${isDevis?"PROPOSITION : SO#"+esc(compactDate(d.date)):esc(title)+(d.number?" "+esc(d.number):(isFac||d.status!=="brouillon"?"":" "+esc("BROUILLON")))}</div><div>${isDevis?"Date de proposition":"Date facturation"} : ${esc(d.date)}</div>${d.due?`<div>${isDevis?"Date de fin de validité":"Date échéance"} : ${esc(d.due)}</div>`:""}${d.ref?`<div>Réf. proposition commerciale : ${esc(d.ref)}</div>`:""}</td></tr></table>
@@ -3425,7 +3425,7 @@ async function saveEditor(status){readEditor();
  const number=ED.number||(st==="emise"?nextNumber(ED.type,ED.date):null);
  const id=ED.id||uid();
  await put("docs",id,{type:ED.type,number,status:st,clientId:ED.clientId,clientHint:ED.clientHint||"",azure:ED.azure||null,linkedDevisId:ED.linkedDevisId||"",date:ED.date,due:ED.due,ref:ED.ref,terms:ED.terms,year:ED.date.slice(0,4),lines,notes:ED.notes||"",ht:r2(t.ht),tva:r2(t.tva),ttc:r2(t.ttc),cost:r2(t.cost),margin:r2(t.ht-t.cost),gdisc:ED.gdisc||0,prepaid:ED.prepaid||0,partial:!!ED.partial,stamp:ED.stamp!==false,createdAt:ED.createdAt||new Date().toISOString()});
- if(st==="emise"&&ED.type==="facture"&&num(ED.prepaid)>0)await put("payments",uid(),{docId:id,amount:r2(num(ED.prepaid)),date:ED.date,mode:"Bank transfer",ref:"Advance / Acompte"});
+ if(st==="emise"&&ED.type==="facture")await syncEdPayments(id);
  if(st!=="emise"){ED.id=id;ED.number=number;ED.status=st;ED.createdAt=ED.createdAt||new Date().toISOString();S.edMsg="Draft saved. You can keep working on it.";drawEditor();return}
  const ix=S.edSessions.indexOf(ED);if(ix>=0)S.edSessions.splice(ix,1);
  if(S.edSessions.length){ED=S.edSessions[Math.min(Math.max(0,ix),S.edSessions.length-1)];drawEditor()}else closeModal();
@@ -5515,6 +5515,7 @@ async function buildDocPdfTextK(lib, d, opts, kScale){
   for(const v of vat){txt('Total TVA '+v.r+'% :',tx+8,y-10,9);right(fmt(v.v),M+tableW-6,y-10,9);y-=14}
   rect(tx,y-19,230,19,TEAL);txt('Total TTC',tx+8,y-13,9.5,FB,WHITE);right(fmt(ttc),M+tableW-6,y-13,9.5,FB,WHITE);y-=28;
   if(d.docType==='facture'&&Number(d.paid)>0){txt('Payé',tx+8,y-10,9);right(fmt(d.paid),M+tableW-6,y-10,9);y-=14;txt('Reste à payer',tx+8,y-10,9,FB);right(fmt(d.rest),M+tableW-6,y-10,9,FB);y-=16}
+  if(d.docType==='facture'&&d.payLines&&d.payLines.length>1){txt('Versements déjà effectués',tx+8,y-10,8,FB);y-=12;for(const p of d.payLines){txt(String(p.date||''),tx+8,y-10,8);right(fmt(p.amount),M+tableW-6,y-10,8);y-=11}y-=4}
   // Caption and stamp / signature (large, under the totals)
   txt('Cachet, Date, Signature et mention « Bon pour Accord »',tx,y-8,7.5,F,GREY);
   const imgTop=y-16, SW=215, SHh=105, sigBottom=imgTop-SHh;
@@ -6085,6 +6086,72 @@ document.addEventListener("click",e=>{const b=e.target&&e.target.closest&&e.targ
 {const _tpd=textPdfDoc;textPdfDoc=function(d){const o=_tpd(d);const paid=docPaid(d);o.paid=paid;o.rest=num(d.ttc)-paid;o.docType=d.type;return o}}
 
 /* ===== v357: the editor's "Already paid" = recorded payments + the amount above (same as the PDF) ===== */
+
+/* ===== v360: invoice payments in up to 3 lines (date, amount, mode). One line = one payment. Several lines = added up, with a list on the invoice. ===== */
+const ED_PAY_ROWS=3;
+function edLines(d){
+  if(d&&typeof ED!=="undefined"&&d===ED&&Array.isArray(ED.payLines)){return ED.payLines.map((p,i)=>({date:p.date||"",amount:num(p.amount),mode:p.mode||"",i})).filter(p=>p.amount>0)}
+  if(!d||!d.id)return [];
+  return S.payments.map((p,i)=>({p,i})).filter(x=>x.p.docId===d.id&&x.p.source==="editor"&&!x.p.void&&num(x.p.amount)>0)
+    .sort((a,b)=>String(a.p.date||"").localeCompare(String(b.p.date||""))||a.i-b.i).map(x=>({date:x.p.date||"",amount:num(x.p.amount),mode:x.p.mode||"",i:x.i}));
+}
+function edPaysList(d){return edLines(d).length>1?edLines(d):[]}
+function readEdPayRows(){
+  const box=document.getElementById("edPayRows");if(!box)return null;
+  const rows=[];
+  for(let i=0;i<ED_PAY_ROWS;i++){
+    const a=box.querySelector('[data-pay="amount"][data-i="'+i+'"]'),dt=box.querySelector('[data-pay="date"][data-i="'+i+'"]'),md=box.querySelector('[data-pay="mode"][data-i="'+i+'"]');
+    rows.push({amount:a?num(a.value):0,date:dt?dt.value:"",mode:md?md.value:""});
+  }
+  return rows;
+}
+function collectEdPayLines(){
+  const rows=readEdPayRows();if(!rows||!ED)return (ED&&Array.isArray(ED.payLines))?ED.payLines:[];
+  const lines=rows.filter(r=>r.amount>0).map(r=>({amount:r2(r.amount),date:r.date||today(),mode:r.mode||"Bank transfer"}));
+  ED.payLines=lines;
+  return lines;
+}
+function edPayTotalOk(){
+  const lines=collectEdPayLines();
+  const t=totals((ED.lines||[]).filter(l=>l.desc&&num(l.qty)>0),ED.gdisc);
+  const sum=lines.reduce((a,p)=>a+p.amount,0);
+  return sum<=t.ttc+0.01;
+}
+async function syncEdPayments(id){
+  const lines=ED.payLines||[];
+  for(let i=0;i<ED_PAY_ROWS;i++){
+    const l=lines[i];
+    await put("payments","ep-"+id+"-"+i,{docId:id,amount:l?r2(l.amount):0,date:l?l.date:today(),mode:l?l.mode:"Bank transfer",ref:"Invoice payment line "+(i+1),source:"editor",void:!l});
+  }
+}
+{const _se6=saveEditor;saveEditor=async function(st){
+  if(ED&&ED.type==="facture"){
+    collectEdPayLines();
+    if(!edPayTotalOk()){banner("The payments are more than the invoice total. / Les paiements dépassent le total de la facture.");return}
+  }
+  return _se6(st)
+}}
+{const _dr6=drawEditor;drawEditor=function(){_dr6();
+  if(!ED||ED.type!=="facture")return;
+  const pp=document.querySelector('[name="prepaid"]');
+  if(pp){const lb=pp.closest("label");if(lb)lb.style.display="none"}
+  const pin=document.querySelector("#payBar .pay-in");
+  if(!pin||document.getElementById("edPayRows"))return;
+  const saved=edLines(ED).length&&!ED.payLines?edLines(ED):(ED.payLines||[]);
+  const box=document.createElement("div");box.id="edPayRows";box.style.cssText="display:grid;gap:8px;margin-top:8px";
+  let html='<div style="font-size:12px;color:#64748b">Payments on this invoice: one line = one payment; several lines = added up and listed on the invoice / Paiements : une ligne = un paiement ; plusieurs lignes = additionnées et listées sur la facture</div>';
+  for(let i=0;i<ED_PAY_ROWS;i++){
+    const v=saved[i]||{};
+    html+='<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">'
+      +'<label style="font-size:12px">Date<input type="date" data-pay="date" data-i="'+i+'" value="'+esc(v.date||"")+'" style="width:100%;height:34px;border:1px solid #cbd5e1;border-radius:8px;padding:0 8px;box-sizing:border-box"></label>'
+      +'<label style="font-size:12px">Amount MAD / Montant<input type="number" step="any" data-pay="amount" data-i="'+i+'" value="'+esc(v.amount||"")+'" style="width:100%;height:34px;border:1px solid #cbd5e1;border-radius:8px;padding:0 8px;box-sizing:border-box"></label>'
+      +'<label style="font-size:12px">Mode<select data-pay="mode" data-i="'+i+'" style="width:100%;height:34px;border:1px solid #cbd5e1;border-radius:8px;padding:0 8px;box-sizing:border-box">'+["Bank transfer","Cash","Cheque","Card"].map(m=>'<option'+((v.mode||"Bank transfer")===m?" selected":"")+'>'+m+'</option>').join("")+'</select></label></div>';
+  }
+  box.innerHTML=html;pin.appendChild(box);
+}}
+document.addEventListener("input",e=>{if(e.target&&e.target.closest&&e.target.closest("#edPayRows")&&ED){collectEdPayLines();if(typeof invBalUpdate==="function")invBalUpdate()}},true);
+document.addEventListener("change",e=>{if(e.target&&e.target.closest&&e.target.closest("#edPayRows")&&ED){collectEdPayLines();if(typeof invBalUpdate==="function")invBalUpdate()}},true);
+{const _tpd3=textPdfDoc;textPdfDoc=function(d){const o=_tpd3(d);o.payLines=edPaysList(d);return o}}
 function subscribe(){
  ["clients","products","docs","payments","achats","vendors","posts","connectors","orders","distributors","stock","serials","bankLines","tasks","trash"].forEach(c=>{
   db.collection(c).onSnapshot(snap=>{S[c]=snap.docs.filter(d=>d.exists).map(d=>({...d.data(),id:d.id}));S.loaded[c]=true;render();if(S.pendingView&&S.docs.find(x=>x.id===S.pendingView)){const pv=S.pendingView;S.pendingView=null;openView(pv)}
