@@ -1895,6 +1895,8 @@ function supaDocRef(name,id){
       if(!r.ok)throw new Error(await r.text());
       await supaLoad(name);
       if(name==="docs")driveAfterSave(id);
+      if(name==="clients")driveResyncList(S.docs.filter(x=>x.clientId===id));
+      if(["company","settings","banks"].includes(name))driveResyncList(S.docs);
       if(name==="clients")customersSync();
     },
     delete:async()=>{
@@ -2324,8 +2326,8 @@ function payResults(){
  const f=S.pf;const list=S.docs.filter(d=>payMatch(d,f)).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
  const tI=sum(list,d=>d.ttc),tP=sum(list,d=>docPaid(d)),tR=sum(list,d=>bal(d));
  const rows=list.map(d=>{const cl=S.clients.find(c=>c.id===d.clientId)||{};const st=docStatus(d);const pays=docPays(d);const last=pays.length?pays[pays.length-1].date:"-";
-  let out=`<tr><td>${esc(d.number)}</td><td>${esc(d.date)}</td><td>${esc(cl.name||"-")}</td><td>${esc(cl.ice||"-")}</td><td class="r">${fmtN(d.ttc)}</td><td class="r">${fmtN(docPaid(d))}</td><td class="r"><b>${fmtN(bal(d))}</b></td><td>${esc(STATUS_EN[st])}</td><td>${esc(last)}</td><td class="row"><button class="ghost" data-act="pay-toggle" data-id="${esc(d.id)}">Details</button>${bal(d)>0.005?`<button class="ghost" data-act="mail-remind" data-id="${esc(d.id)}">Reminder email</button>`:""}</td></tr>`;
-  if(S.payOpen[d.id]){let run=num(d.ttc);const det=pays.map(p=>{run-=num(p.amount);return `<tr><td></td><td>${esc(p.date)}</td><td colspan="2">${esc(p.mode)} ${esc(p.ref?"| "+p.ref:"")}</td><td class="r">${fmtN(p.amount)}</td><td colspan="2" class="muted">Balance after: ${fmtN(run)}</td><td colspan="3" class="act"><button class="ghost" data-act="gedit" data-col="payments" data-id="${esc(p.id)}">Edit</button><button class="danger-txt" data-act="delpay" data-id="${esc(p.id)}">Delete</button></td></tr>`}).join("");
+  let out=`<tr><td>${esc(d.number)}</td><td>${esc(dmy(d.date))}</td><td>${esc(cl.name||"-")}</td><td>${esc(cl.ice||"-")}</td><td class="r">${fmtN(d.ttc)}</td><td class="r">${fmtN(docPaid(d))}</td><td class="r"><b>${fmtN(bal(d))}</b></td><td>${esc(STATUS_EN[st])}</td><td>${esc(last)}</td><td class="row"><button class="ghost" data-act="pay-toggle" data-id="${esc(d.id)}">Details</button>${bal(d)>0.005?`<button class="ghost" data-act="mail-remind" data-id="${esc(d.id)}">Reminder email</button>`:""}</td></tr>`;
+  if(S.payOpen[d.id]){let run=num(d.ttc);const det=pays.map(p=>{run-=num(p.amount);return `<tr><td></td><td>${esc(dmy(p.date))}</td><td colspan="2">${esc(p.mode)} ${esc(p.ref?"| "+p.ref:"")}</td><td class="r">${fmtN(p.amount)}</td><td colspan="2" class="muted">Balance after: ${fmtN(run)}</td><td colspan="3" class="act"><button class="ghost" data-act="gedit" data-col="payments" data-id="${esc(p.id)}">Edit</button><button class="danger-txt" data-act="delpay" data-id="${esc(p.id)}">Delete</button></td></tr>`}).join("");
    out+=det||`<tr><td></td><td colspan="9" class="muted">No payments yet.</td></tr>`}
   return out}).join("");
  return `<div class="card"><h3>Summary</h3><div class="grid"><div><span class="muted">Invoiced</span><br><b>${money(tI)}</b></div><div><span class="muted">Paid</span><br><b class="ok">${money(tP)}</b></div><div><span class="muted">Remaining</span><br><b>${money(tR)}</b></div><div><span class="muted">Invoices found</span><br><b>${list.length}</b></div></div></div><div class="card wrap"><h3>Invoices and payments</h3><table><tr><th>Invoice</th><th>Date</th><th>Customer</th><th>ICE</th><th class="r">Total TTC</th><th class="r">Paid</th><th class="r">Remaining</th><th>Status</th><th>Last payment</th><th></th></tr>${rows||'<tr><td colspan="10" class="muted">No invoices match these filters.</td></tr>'}</table></div>`;
@@ -2354,7 +2356,7 @@ function reminderMail(d){
  const subject=`Rappel de paiement - Facture ${d.number} - ${c.name}`;
  const body=`Bonjour ${cl.name||""},
 
-Sauf erreur de notre part, la facture ${d.number} du ${d.date}, d'un montant total de ${fmtN(d.ttc)} MAD, présente un solde restant de ${fmtN(rem)} MAD à régler${due}.
+Sauf erreur de notre part, la facture ${d.number} du ${dmy(d.date)}, d'un montant total de ${fmtN(d.ttc)} MAD, présente un solde restant de ${fmtN(rem)} MAD à régler${due}.
 
 Récapitulatif :
 - Montant total : ${fmtN(d.ttc)} MAD
@@ -2504,7 +2506,7 @@ function vAnalytics(){
  <div class="card"><h3>Key figures</h3><div class="grid">${kpi("Offers issued",T.offers)}${kpi("Won deals",T.won)}${kpi("Lost deals",T.lost)}${kpi("Win rate",rate+"%")}${kpi("Won value HT",money(T.wonValue))}${kpi("Invoiced HT",money(T.revenue))}</div></div>
  <div class="bi-grid"><div class="card"><h3>Invoiced HT per ${g}</h3>${svgCols(data.map(r=>({l:r.k,v:r.revenue})))}</div><div class="card"><h3>Offers per ${g}</h3>${svgCols(data.map(r=>({l:r.k,v:r.offers})))}</div><div class="card"><h3>Offer outcomes</h3>${svgDonut([{l:"Won",v:T.won},{l:"Lost",v:T.lost},{l:"Open",v:Math.max(0,T.offers-T.won-T.lost)}])}</div><div class="card"><h3>Top clients by offers</h3>${(()=>{const bc={};quotes.filter(d=>inScope(d.date)).forEach(d=>{const n=name(d.clientId)||"-";bc[n]=(bc[n]||0)+1});return svgHBars(Object.entries(bc).map(([l,v])=>({l,v})).sort((a,b)=>b.v-a.v).slice(0,6))})()}</div></div>
  <div class="card wrap" style="margin-top:14px"><h3>Offers per ${g}</h3><table><tr><th>Period</th><th>Offers</th><th></th><th>Won</th><th>Lost</th><th>Open</th><th class="r">Won value HT</th><th class="r">Invoiced HT</th></tr>${data.map(r=>`<tr><td>${esc(r.k)}</td><td>${r.offers}</td><td style="width:35%"><div style="background:var(--accent);height:10px;border-radius:4px;width:${Math.round(r.offers/max*100)}%"></div></td><td>${r.won}</td><td>${r.lost}</td><td>${r.open}</td><td class="r">${fmtN(r.wonValue)}</td><td class="r">${fmtN(r.revenue)}</td></tr>`).join("")}</table></div>
- <div class="card wrap"><h3>Won deals</h3><table><tr><th>Offer</th><th>Date</th><th>Customer</th><th class="r">Value HT</th></tr>${wonList.map(d=>`<tr><td>${esc(d.number)}</td><td>${esc(d.date)}</td><td>${esc(name(d.clientId))}</td><td class="r">${fmtN(d.ht)}</td></tr>`).join("")||'<tr><td colspan="4" class="muted">No won deals in this period. Mark an issued offer as Won in Documents.</td></tr>'}</table></div>`;
+ <div class="card wrap"><h3>Won deals</h3><table><tr><th>Offer</th><th>Date</th><th>Customer</th><th class="r">Value HT</th></tr>${wonList.map(d=>`<tr><td>${esc(d.number)}</td><td>${esc(dmy(d.date))}</td><td>${esc(name(d.clientId))}</td><td class="r">${fmtN(d.ht)}</td></tr>`).join("")||'<tr><td colspan="4" class="muted">No won deals in this period. Mark an issued offer as Won in Documents.</td></tr>'}</table></div>`;
 }
 function vAchats(){refreshOpts();const rows=lbFilter("achats",S.achats,ACH_CFG).sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(a=>`<tr><td>${esc(a.date)}</td><td>${esc(a.supplier)}<div class="muted">${esc(a.supplierIce?"ICE "+a.supplierIce:"")}</div></td><td>${esc(a.ref)}</td><td class="r">${fmtN(a.ht)}</td><td class="r">${fmtN(a.tva)}</td><td class="r">${fmtN(a.ttc)}</td><td class="r">${fmtN(num(a.ttc)-num(a.paid))}</td><td><button class="ghost" data-act="gedit" data-col="achats" data-id="${esc(a.id)}">Edit</button><button class="danger" data-act="delrow" data-col="achats" data-id="${esc(a.id)}">Delete</button></td></tr>`).join("");
 return `<div class="card"><h3>New supplier invoice</h3><form data-form="achat" class="grid">${fld("supplier","Supplier",1)}${fld("supplierIce","Supplier ICE")}${fld("ref","Supplier invoice no.")}<label>Date<input type="date" name="date" value="${today()}" required></label><label>Currency<select name="cur"><option>MAD</option><option>EUR</option><option>USD</option></select></label><label>Amount HT (in currency)<input name="ht" type="number" step="any" required></label><label>VAT<select name="rate"><option>20</option><option>10</option><option>7</option><option>0</option></select></label><label>Already paid TTC<input name="paid" type="number" step="any" value="0"></label><div><button>Add purchase</button></div></form></div>${listBar("achats","Search supplier, invoice number or date",ACH_CFG)}${exportCard("achats")}<div class="card wrap"><h3>Purchases list</h3><table><tr><th>Date</th><th>Supplier</th><th>Ref</th><th class="r">HT</th><th class="r">VAT</th><th class="r">TTC</th><th class="r">Still to pay</th><th></th></tr>${rows||'<tr><td colspan="8" class="muted">No purchases yet.</td></tr>'}</table></div>`}
@@ -2623,9 +2625,9 @@ function docHTML(d){if(d.type==="bl")return blHTML(d);
  const tvaRows=rates.map(r=>{const base=sum((d.lines||[]).filter(l=>num(l.rate)===r),l=>lineNet(l))*(1-num(d.gdisc)/100);return `<tr><td>Total TVA ${r}% :</td><td class="r">${fmtN(r2(base*r/100))}</td></tr>`}).join("");
  const paid=docPaid(d),rest=num(d.ttc)-paid;
  const pays=isFac?edPaysList(d):[];const showPaid=isFac&&(!!d.partial||docPaid(d)>0);
- const payRows=pays.map(p=>`<tr><td>${esc(p.date)}</td><td class="r">${fmtN(p.amount)}</td><td>Virement bancaire</td></tr>`).join("");
+ const payRows=pays.map(p=>`<tr><td>${esc(dmy(p.date))}</td><td class="r">${fmtN(p.amount)}</td><td>Virement bancaire</td></tr>`).join("");
  return `<div id="print-area">
- <table class="rt-head"><tr><td class="rt-logo"><img src="${logo?logo.src:""}" class="doclogo" alt="MT Nexus"><div class="slogan">${esc(c.slogan)}</div><div class="svc">${svc.map(x=>`<span>${x}</span>`).join("")}</div></td><td class="rt-title"><div class="doctype">${isDevis?"PROPOSITION : SO#"+esc(compactDate(d.date)):esc(title)+(d.number?" "+esc(d.number):(isFac||d.status!=="brouillon"?"":" "+esc("BROUILLON")))}</div><div>${isDevis?"Date de proposition":"Date facturation"} : ${esc(d.date)}</div>${d.due?`<div>${isDevis?"Date de fin de validité":"Date échéance"} : ${esc(d.due)}</div>`:""}${d.ref?`<div>Réf. proposition commerciale : ${esc(d.ref)}</div>`:""}</td></tr></table>
+ <table class="rt-head"><tr><td class="rt-logo"><img src="${logo?logo.src:""}" class="doclogo" alt="MT Nexus"><div class="slogan">${esc(c.slogan)}</div><div class="svc">${svc.map(x=>`<span>${x}</span>`).join("")}</div></td><td class="rt-title"><div class="doctype">${isDevis?"PROPOSITION : SO#"+esc(compactDate(d.date)):esc(title)+(d.number?" "+esc(d.number):(isFac||d.status!=="brouillon"?"":" "+esc("BROUILLON")))}</div><div>${isDevis?"Date de proposition":"Date facturation"} : ${esc(dmy(d.date))}</div>${d.due?`<div>${isDevis?"Date de fin de validité":"Date échéance"} : ${esc(dmy(d.due))}</div>`:""}${d.ref?`<div>Réf. proposition commerciale : ${esc(d.ref)}</div>`:""}</td></tr></table>
  <table class="rt-boxes"><tr><td class="rt-box"><div class="bl">Émetteur</div><div class="grey"><b>${esc(c.name)}</b><br>${esc(c.address)}<br>Tél. : ${esc(c.phone||"+212 (0) 674 040 622")}<br>Email : ${esc(c.email)}</div></td><td class="rt-box"><div class="bl">Adressé à</div><div><b>${esc(cl.name||"-")}</b>${cl.ice?"<br>ICE : "+esc(cl.ice):""}${cl.email?"<br>Email : "+esc(cl.email):""}${cl.phone?"<br>Tél. : "+esc(cl.phone):""}${cl.address?"<br>"+esc(cl.address):""}${cl.city?"<br>"+esc(cl.city):""}</div></td></tr></table>
  <div class="r muted-s">${esc(validityLine(d)||"Montants exprimés en Dirham")}</div>
  <table class="rt-items"><tr><th>Désignation</th><th>SKU</th><th>Billing</th><th class="c">TVA</th><th class="c">Qté</th><th class="r">P.U. HT</th><th class="r">Total HT</th></tr>${lines}</table>
@@ -2696,7 +2698,7 @@ function drawEditor(){const e=ED,t=totals(e.lines,e.gdisc);
  applyLang(document.getElementById("sheet"));
 }
 function readEditor(){if(!ED)return;const f=document.getElementById("edf");if(!f)return;
- ED.clientId=f.clientId.value;const _fn=(document.getElementById("freeName")||{value:""}).value.trim();ED.clientHint=ED.clientId?"":_fn;ED.saveCust=!!(document.getElementById("saveCust")&&document.getElementById("saveCust").checked);ED.date=f.date.value||today();ED.due=f.due.value;ED.ref=f.ref.value;ED.terms=f.terms.value;ED.notes=f.notes.value;ED.gdisc=num(f.gdisc.value);ED.prepaid=ED.partial?num(f.prepaid.value):0;if(f.stamp)ED.stamp=!!f.stamp.checked;if(f.poNumber)ED.poNumber=f.poNumber.value;if(f.deliveryPlace)ED.deliveryPlace=f.deliveryPlace.value;if(f.deliveryDate)ED.deliveryDate=f.deliveryDate.value;if(f.observations)ED.observations=f.observations.value;if(f.linkedInvoiceId){ED.linkedInvoiceId=f.linkedInvoiceId.value;const inv=S.docs.find(x=>x.id===ED.linkedInvoiceId);if(inv&&inv.number)ED.ref=inv.number}
+ ED.clientId=f.clientId.value;const _fn=(document.getElementById("freeName")||{value:""}).value.trim();ED.clientHint=ED.clientId?"":_fn;ED.saveCust=!!(document.getElementById("saveCust")&&document.getElementById("saveCust").checked);ED.date=(ED.id&&!ED.isNewDoc)?today():(f.date.value||today());ED.due=f.due.value;ED.ref=f.ref.value;ED.terms=f.terms.value;ED.notes=f.notes.value;ED.gdisc=num(f.gdisc.value);ED.prepaid=ED.partial?num(f.prepaid.value):0;if(f.stamp)ED.stamp=!!f.stamp.checked;if(f.poNumber)ED.poNumber=f.poNumber.value;if(f.deliveryPlace)ED.deliveryPlace=f.deliveryPlace.value;if(f.deliveryDate)ED.deliveryDate=f.deliveryDate.value;if(f.observations)ED.observations=f.observations.value;if(f.linkedInvoiceId){ED.linkedInvoiceId=f.linkedInvoiceId.value;const inv=S.docs.find(x=>x.id===ED.linkedInvoiceId);if(inv&&inv.number)ED.ref=inv.number}
  ED.lines=[...f.querySelectorAll(".ln")].map((r,i)=>({vendor:r.dataset.vendor||"",unit:(r.querySelector('[name=unit]')?r.querySelector('[name=unit]').value:(((ED.lines||[])[i]||{}).unit||"U")),disc:num(r.querySelector('[name=disc]').value),mgPct:num(r.dataset.mgbase!==undefined&&r.dataset.mgbase!==""?r.dataset.mgbase:(r.querySelector('[name=mg]')||{value:0}).value),addAmt:num((r.querySelector('[name=mgmad]')||{value:0}).value),ref:r.querySelector('[name=ref]').value,pid:(r.querySelector('[name=prod]')||{value:""}).value,validity:(r.querySelector('[name=validity]')||{value:""}).value,billing:(r.querySelector('[name=billing]')||{value:""}).value,desc:r.querySelector('[name=desc]').value,qty:num(r.querySelector('[name=qty]').value),pu:num(r.querySelector('[name=pu]').value),cost:num(r.querySelector('[name=cost]').value),rate:num(r.querySelector('[name=rate]').value)}));
 }
 
@@ -2832,7 +2834,7 @@ function openEmailModal(title,m){S.mailId=null;const q=document.getElementById("
 
 function followEmail(d){const c=company();const cl=S.clients.find(x=>x.id===d.clientId)||{};return {subject:`Suivi de notre offre ${d.number} - ${c.name}`,body:`Bonjour ${cl.name||""},
 
-Nous revenons vers vous au sujet de notre offre ${d.number} du ${d.date}, d'un montant de ${fmtN(d.ht)} MAD HT (${fmtN(d.ttc)} MAD TTC).
+Nous revenons vers vous au sujet de notre offre ${d.number} du ${dmy(d.date)}, d'un montant de ${fmtN(d.ht)} MAD HT (${fmtN(d.ttc)} MAD TTC).
 
 Nous souhaitions savoir si vous avez pu en prendre connaissance et si elle répond à vos besoins. Nous restons à votre entière disposition pour ajuster l'offre si nécessaire.
 
@@ -2843,7 +2845,7 @@ ${c.name}
 ${c.phone||""}${c.phone&&c.email?" | ":""}${c.email||""}`}}
 function docEmail(d){const c=company();const cl=S.clients.find(x=>x.id===d.clientId)||{};const tl=TYPES[d.type].fr;return {subject:`${tl} ${d.number||""} - ${c.name}`,body:`Bonjour ${cl.name||""},
 
-Veuillez trouver en pièce jointe ${tl.toLowerCase()} ${d.number||""} du ${d.date}, d'un montant total de ${fmtN(d.ttc)} MAD TTC.
+Veuillez trouver en pièce jointe ${tl.toLowerCase()} ${d.number||""} du ${dmy(d.date)}, d'un montant total de ${fmtN(d.ttc)} MAD TTC.
 
 N'hésitez pas à nous contacter pour toute question.
 
@@ -2908,7 +2910,7 @@ function vSent(){
   if(iss){items.push(["mail","Follow-up email (French)","Write a French follow-up email to the customer.",`data-act="sent-email" data-id="${id}"`]);items.push(["check","Mark followed up","Record that you followed up with the client today.",`data-act="sent-fu" data-id="${id}"`]);items.push(["star","Mark won","Record that the customer accepted this offer.",`data-act="outcome" data-id="${id}" data-v="won"`]);items.push(["ban","Mark lost","Record that this offer was not accepted.",`data-act="outcome" data-id="${id}" data-v="lost"`]);if(d.outcome)items.push(["refresh","Reopen","Set this offer back to awaiting reply.",`data-act="outcome" data-id="${id}" data-v="open"`]);items.push(["arrow","Convert to order","Turn this offer into a customer order.",`data-act="convert" data-id="${id}" data-v="cmd"`]);items.push(["arrow","Convert to invoice","Turn this offer into an invoice draft.",`data-act="convert" data-id="${id}" data-v="facture"`])}
   items.push(["trash","Delete","Permanently delete this offer.",`data-act="del-offer" data-id="${id}"`]);
   const email=cl.email?esc(cl.email):`<span class="errtxt">No email</span>${cl.id?` <button class="ghost" data-act="edit-client" data-id="${esc(cl.id)}">Add email</button>`:""}`;
-  return `<tr><td class="num">${esc(d.number||("Draft - "+(cl.name||d.clientHint||"no customer")))}${d.vendors&&d.vendors.length?" <span class=\"muted small\">· "+esc(d.vendors.join(", "))+"</span>":""}</td><td>${esc(cl.name||d.clientHint||"-")}</td><td>${email}</td><td>${esc(d.date)}</td><td>${iss?(due?`<span class="errtxt">${days} days</span>`:days+" days"):"-"}</td><td>${esc(d.lastFollowUp||"-")}</td><td class="r">${fmtN(d.ttc)}</td><td><span class="st ${stCls}">${esc(stat)}</span></td><td class="act">${ibs(items)}</td></tr>`}).join("");
+  return `<tr><td class="num">${esc(d.number||("Draft - "+(cl.name||d.clientHint||"no customer")))}${d.vendors&&d.vendors.length?" <span class=\"muted small\">· "+esc(d.vendors.join(", "))+"</span>":""}</td><td>${esc(cl.name||d.clientHint||"-")}</td><td>${email}</td><td>${esc(dmy(d.date))}</td><td>${iss?(due?`<span class="errtxt">${days} days</span>`:days+" days"):"-"}</td><td>${esc(d.lastFollowUp||"-")}</td><td class="r">${fmtN(d.ttc)}</td><td><span class="st ${stCls}">${esc(stat)}</span></td><td class="act">${ibs(items)}</td></tr>`}).join("");
  return `<div class="card"><h3>Create an offer</h3><div class="row"><button data-act="new-offer">New offer</button><span class="muted">Drafts can be edited, issued, duplicated or deleted. Issued offers can be modified as a new revision, duplicated or deleted.</span></div></div>
  <div class="grid">${kpi("Offers",all.length)}${kpi("Awaiting reply",waiting)}${kpi("Won",won)}${kpi("Lost",lost)}</div>
  ${listBar("sent","Search offer, client or email",SENT_CFG)}${exportCard("sent")}
@@ -3080,7 +3082,7 @@ function vAnalyticsPage(){
   <div class="card"><h3>Alerts</h3><p><b>Low stock:</b> ${low.length} item(s)</p><p><b>Warranties expiring in 90 days:</b> ${exp.length}</p></div>
  </div>
  <div class="card wrap"><h3>Breakdown per ${g}</h3><table><tr><th>Period</th><th>Offers</th><th></th><th>Won</th><th>Lost</th><th>Open</th><th class="r">Won value HT</th><th class="r">Invoiced HT</th></tr>${data.map(r=>`<tr><td>${esc(r.k)}</td><td>${r.offers}</td><td style="width:35%"><div style="background:var(--accent);height:10px;border-radius:4px;width:${Math.round(r.offers/max*100)}%"></div></td><td>${r.won}</td><td>${r.lost}</td><td>${r.open}</td><td class="r">${fmtN(r.wonValue)}</td><td class="r">${fmtN(r.revenue)}</td></tr>`).join("")}</table></div>
- <div class="card wrap"><h3>Won deals</h3><table><tr><th>Offer</th><th>Date</th><th>Customer</th><th class="r">Value HT</th></tr>${wonList.map(d=>`<tr><td>${esc(d.number)}</td><td>${esc(d.date)}</td><td>${esc(name(d.clientId))}</td><td class="r">${fmtN(d.ht)}</td></tr>`).join("")||'<tr><td colspan="4" class="muted">No won deals in this period. Mark an issued offer as Won in Documents.</td></tr>'}</table></div>`;
+ <div class="card wrap"><h3>Won deals</h3><table><tr><th>Offer</th><th>Date</th><th>Customer</th><th class="r">Value HT</th></tr>${wonList.map(d=>`<tr><td>${esc(d.number)}</td><td>${esc(dmy(d.date))}</td><td>${esc(name(d.clientId))}</td><td class="r">${fmtN(d.ht)}</td></tr>`).join("")||'<tr><td colspan="4" class="muted">No won deals in this period. Mark an issued offer as Won in Documents.</td></tr>'}</table></div>`;
 }
 
 /* ===== v15: list toolbar (search + filters) and page headers ===== */
@@ -5428,7 +5430,7 @@ async function buildDocPdfTextK(lib, d, opts, kScale){
   const W=PW/K0,H=PH/K0,M=40/K0,BOTTOM=100/K0;
   const NAVY=rgb(11/255,31/255,58/255), TEAL=rgb(15/255,118/255,110/255), GREY=rgb(0.39,0.45,0.55), WHITE=rgb(1,1,1), RULE=rgb(0.80,0.84,0.88), BOXBG=rgb(0.91,0.95,0.96);
   const fmt=n=>{const v=Math.round((Number(n)||0)*100)/100;const parts=Math.abs(v).toFixed(2).split('.');const s2=parts[0].replace(/\B(?=(\d{3})+(?!\d))/g,' ');return (v<0?'-':'')+s2+','+parts[1]};
-  const fmtDate=s2=>String(s2||'').slice(0,10);
+  const fmtDate=s2=>dmy(s2);
   const pages=[];let page,y;
   const newPage=()=>{page=pdf.addPage([PW,PH]);page.pushOperators(lib.concatTransformationMatrix(K0,0,0,K0,0,0));pages.push(page);y=H-M;return page};
   const need=h=>{if(y-h<BOTTOM){newPage();return true}return false};
@@ -5515,7 +5517,7 @@ async function buildDocPdfTextK(lib, d, opts, kScale){
   for(const v of vat){txt('Total TVA '+v.r+'% :',tx+8,y-10,9);right(fmt(v.v),M+tableW-6,y-10,9);y-=14}
   rect(tx,y-19,230,19,TEAL);txt('Total TTC',tx+8,y-13,9.5,FB,WHITE);right(fmt(ttc),M+tableW-6,y-13,9.5,FB,WHITE);y-=28;
   if(d.docType==='facture'&&Number(d.paid)>0){txt('Payé',tx+8,y-10,9);right(fmt(d.paid),M+tableW-6,y-10,9);y-=14;txt('Reste à payer',tx+8,y-10,9,FB);right(fmt(d.rest),M+tableW-6,y-10,9,FB);y-=16}
-  if(d.docType==='facture'&&d.payLines&&d.payLines.length>1){txt('Versements déjà effectués',tx+8,y-10,8,FB);y-=12;for(const p of d.payLines){txt(String(p.date||''),tx+8,y-10,8);right(fmt(p.amount),M+tableW-6,y-10,8);y-=11}y-=4}
+  if(d.docType==='facture'&&d.payLines&&d.payLines.length>1){txt('Versements déjà effectués',tx+8,y-10,8,FB);y-=12;for(const p of d.payLines){txt(dmy(p.date),tx+8,y-10,8);right(fmt(p.amount),M+tableW-6,y-10,8);y-=11}y-=4}
   // Caption and stamp / signature (large, under the totals)
   txt('Cachet, Date, Signature et mention « Bon pour Accord »',tx,y-8,7.5,F,GREY);
   const imgTop=y-16, SW=215, SHh=105, sigBottom=imgTop-SHh;
@@ -6152,6 +6154,23 @@ async function syncEdPayments(id){
 document.addEventListener("input",e=>{if(e.target&&e.target.closest&&e.target.closest("#edPayRows")&&ED){collectEdPayLines();if(typeof invBalUpdate==="function")invBalUpdate()}},true);
 document.addEventListener("change",e=>{if(e.target&&e.target.closest&&e.target.closest("#edPayRows")&&ED){collectEdPayLines();if(typeof invBalUpdate==="function")invBalUpdate()}},true);
 {const _tpd3=textPdfDoc;textPdfDoc=function(d){const o=_tpd3(d);o.payLines=edPaysList(d);return o}}
+
+/* ===== v361: documents keep up to date after an edit: today's date, customer city on the PDF, and Drive copies refreshed ===== */
+function driveResyncList(list){
+  const items=(list||[]).filter(x=>x&&x.id);
+  if(!items.length)return;
+  let i=0;
+  const next=()=>{
+    if(i>=items.length)return;
+    const d=items[i++];
+    Promise.resolve().then(()=>driveUpload(d)).catch(err=>console.warn("Drive copy not refreshed:",err)).finally(()=>setTimeout(next,700));
+  };
+  next();
+}
+{const _tpd5=textPdfDoc;textPdfDoc=function(d){const o=_tpd5(d);const cl=S.clients.find(c=>c.id===d.clientId)||{};o.customer={name:cl.name||d.clientHint||(o.customer&&o.customer.name)||"",address:[cl.address,cl.city].filter(Boolean).join(", "),ice:cl.ice||""};return o}}
+
+/* ===== v362: dates are shown as DD/MM/YYYY (stored dates and file names are unchanged) ===== */
+function dmy(s){const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(s||""));return m?(m[3]+"/"+m[2]+"/"+m[1]):String(s||"")}
 function subscribe(){
  ["clients","products","docs","payments","achats","vendors","posts","connectors","orders","distributors","stock","serials","bankLines","tasks","trash"].forEach(c=>{
   db.collection(c).onSnapshot(snap=>{S[c]=snap.docs.filter(d=>d.exists).map(d=>({...d.data(),id:d.id}));S.loaded[c]=true;render();if(S.pendingView&&S.docs.find(x=>x.id===S.pendingView)){const pv=S.pendingView;S.pendingView=null;openView(pv)}
