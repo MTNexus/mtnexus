@@ -6257,6 +6257,23 @@ document.addEventListener("click",async e=>{
     S.billSel=[];refreshBill();return;
   }
 },true);
+
+/* ===== v366: billing terms window scrolls to show its lower options; the two left cards of Customers are one card ===== */
+{const st366=document.createElement("style");st366.textContent="#qsheet{max-height:88vh;overflow-y:auto}";document.head.appendChild(st366)}
+function customersSyncInit(){
+  if(S.tab!=="clients")return;
+  document.querySelectorAll("#custSyncCard").forEach(x=>x.remove());
+  const cards=[...document.querySelectorAll("#main .card")];
+  const search=cards.find(c=>/Search and export/.test(c.textContent||""));
+  if(!search||search.querySelector("#custSyncBtn"))return;
+  const row=document.createElement("div");row.id="custSyncRow";
+  row.style.cssText="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;padding-bottom:12px;border-bottom:1px solid var(--line,#e2e8f0)";
+  row.innerHTML='<button type="button" id="custSyncBtn" style="background:#0f766e;color:#fff;border:0;border-radius:12px;padding:9px 14px;font-weight:600;cursor:pointer">Update customers file / Mettre à jour le fichier clients</button><span id="custSyncMsg" style="font-size:13px;color:var(--muted,#64748b)">'+esc(CUST_SYNC_MSG)+'</span>';
+  const h=search.querySelector("h3")||search.firstElementChild;
+  if(h&&h.parentNode===search)h.insertAdjacentElement("afterend",row);else search.insertBefore(row,search.firstChild);
+  search.style.height="100%";
+  row.querySelector("#custSyncBtn").addEventListener("click",customersSyncNow);
+}
 function subscribe(){
  ["clients","products","docs","payments","achats","vendors","posts","connectors","orders","distributors","stock","serials","bankLines","tasks","trash"].forEach(c=>{
   db.collection(c).onSnapshot(snap=>{S[c]=snap.docs.filter(d=>d.exists).map(d=>({...d.data(),id:d.id}));S.loaded[c]=true;render();if(S.pendingView&&S.docs.find(x=>x.id===S.pendingView)){const pv=S.pendingView;S.pendingView=null;openView(pv)}
