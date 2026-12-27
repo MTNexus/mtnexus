@@ -6171,6 +6171,30 @@ function driveResyncList(list){
 
 /* ===== v362: dates are shown as DD/MM/YYYY (stored dates and file names are unchanged) ===== */
 function dmy(s){const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(s||""));return m?(m[3]+"/"+m[2]+"/"+m[1]):String(s||"")}
+
+/* ===== v363: number boxes in the offer and invoice lines start blank (the 0 is shown as a hint), so you type the number directly ===== */
+function blankZeroNumbers(){
+  if(typeof ED==="undefined"||!ED)return;
+  document.querySelectorAll('input[type="number"]').forEach(i=>{
+    if(i.value==="0"||i.value==="0.00"){i.placeholder=i.placeholder||"0";i.value=""}
+  });
+}
+{const _dr63=drawEditor;drawEditor=function(){_dr63();blankZeroNumbers()}}
+
+/* ===== v364: editing a product or customer from a document returns to the same document (nothing is lost); "Changes saved" pop-up ===== */
+let EDRETURN=null, EDSAVED=false;
+document.addEventListener("click",e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-act="gedit"]');if(b&&typeof ED!=="undefined"&&ED){EDRETURN={ed:ED,sessions:S.edSessions?S.edSessions.slice():null};EDSAVED=false}},true);
+{const _cm64=closeModal;closeModal=function(){
+  if(EDRETURN){
+    const back=EDRETURN;EDRETURN=null;
+    ED=back.ed;if(back.sessions)S.edSessions=back.sessions;
+    document.getElementById("modal").classList.add("open");
+    drawEditor();
+    toast("Changes saved. / Modifications enregistrées.");
+    return;
+  }
+  return _cm64();
+}}
 function subscribe(){
  ["clients","products","docs","payments","achats","vendors","posts","connectors","orders","distributors","stock","serials","bankLines","tasks","trash"].forEach(c=>{
   db.collection(c).onSnapshot(snap=>{S[c]=snap.docs.filter(d=>d.exists).map(d=>({...d.data(),id:d.id}));S.loaded[c]=true;render();if(S.pendingView&&S.docs.find(x=>x.id===S.pendingView)){const pv=S.pendingView;S.pendingView=null;openView(pv)}
