@@ -2683,7 +2683,7 @@ function edBar(){const e=ED;const sv=e.id?S.docs.find(x=>x.id===e.id):null;const
  
  </div>`;
 }
-function billSimple(sel){const all=[...new Set([...BILL_BASE,...(company().customBilling||[]),sel].filter(Boolean))];return all.map(t=>`<option value="${esc(t)}" ${t===sel?"selected":""}>${esc(biTerm(t))}</option>`).join("")}
+function billSimple(sel){const all=[...new Set([...billBaseValues(),...(company().customBilling||[]),sel].filter(Boolean))];return all.map(t=>`<option value="${esc(t)}" ${t===sel?"selected":""}>${esc(biTerm(t))}</option>`).join("")}
 function pvBar(){return ribbonHTML().replace('class="ribbon"','class="ribbon pv-ribbon"')}
 function drawEditor(){const e=ED,t=totals(e.lines,e.gdisc);
  const rows=e.lines.map((l,i)=>`<tr class="ln" data-vendor="${esc(l.vendor||"")}" data-mgbase="${l.mgPct!=null?l.mgPct:(l.pu>0?r2((l.pu-l.cost)/l.pu*100):"")}"><td class="c-prod"><div class="prodpick"><select name="prod">${productOptions(l.pid)}</select><button type="button" class="ghost" data-act="ed-editprod" title="Edit the product you picked, to fix its designation">Edit</button><button type="button" class="ghost" data-act="ed-delprod" title="Delete this product from the catalog">&times;</button><button type="button" class="ghost" data-act="qa-product" data-i="${i}" title="New product">+</button><button type="button" class="ghost" data-act="ln-move" data-i="${i}" data-dir="-1" title="Move line up" aria-label="Move line up">&uarr;</button><button type="button" class="ghost" data-act="ln-move" data-i="${i}" data-dir="1" title="Move line down" aria-label="Move line down">&darr;</button></div></td><td class="c-sku"><input name="ref" class="skuin" value="${esc(l.ref||"")}" placeholder="SKU" title="SKU (type it, or it fills from the product)"></td><td class="c-desc"><textarea name="desc" rows="1" class="desc" data-no-i18n>${esc(l.desc)}</textarea></td><td class="c-bill"><select name="billing"><option value="">—</option>${billSimple(l.billing)}</select></td><td class="c-num"><input name="disc" type="number" step="any" value="${esc(l.disc||0)}"></td><td class="c-qty"><input name="qty" type="number" step="any" value="${esc(l.qty)}"></td><td class="c-num"><input name="cost" type="number" step="any" value="${esc(l.cost)}"></td><td class="c-num"><input name="mg" type="number" step="any" value="${l.cost>0&&l.pu>0?r2((l.pu-l.cost)/l.cost*100):""}" title="Margin % including the dirhams on top" style="width:74px"></td><td class="c-num"><input name="pu" type="number" step="any" value="${esc(l.pu)}"></td><td class="c-num mgcell"><span class="mgwrap"><button type="button" class="ghost mgstep" data-act="mg-step" data-d="-1" title="Minus 1 MAD">&minus;</button><input name="mgmad" type="number" step="any" value="${l.addAmt!=null?l.addAmt:0}" title="Dirhams added on top of the margin"><button type="button" class="ghost mgstep" data-act="mg-step" data-d="1" title="Plus 1 MAD">+</button></span></td><td class="c-rate"><select name="rate">${[20,10,7,0].map(r=>`<option value="${r}" ${num(l.rate)===r?"selected":""}>${r}%</option>`).join("")}</select></td><td class="c-val"><input name="validity" list="validityList" value="${esc(l.validity||"")}" placeholder="e.g. 30 days"></td><td class="c-num r"><span class="prof"></span></td><td class="c-x"><button type="button" class="ghost" data-act="ed-del" data-i="${i}" title="Remove line">${svgIcon("trash")}</button></td></tr>`).join("");
@@ -2952,7 +2952,7 @@ const STAMP_SRC="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAWgAAAD5CAMAAAA9d
 const PAY_TERMS=["À la commande par virement bancaire.","À la livraison par virement bancaire.","À réception de facture par virement bancaire.","50% à la commande et 50% à la livraison, par virement bancaire.","Par virement bancaire à 15 jours.","Par virement bancaire à 30 jours.","Par virement bancaire à 30 jours fin de mois.","Par virement bancaire à 45 jours.","Par virement bancaire à 60 jours.","Par virement bancaire à 60 jours fin de mois.","Par chèque à la commande.","Par chèque à réception de facture.","Espèces à la commande.","Comptant à réception de la facture."]; 
 const BILL_BASE=["Annuel","Mensuel","Perpétuel","Forfait"];
 function termOptions(sel){const all=[...new Set([...PAY_TERMS,...(company().customTerms||[]),sel].filter(Boolean))];return all.map(t=>`<option value="${esc(t)}" ${t===sel?"selected":""}>${esc(payTermLabel(t))}</option>`).join("")}
-function billOptions(sel){const all=[...new Set([...BILL_BASE,...(company().customBilling||[]),sel].filter(Boolean))];return `<option value="">${esc(bi("Choose billing term"))}</option>`+all.map(t=>`<option value="${esc(t)}" ${t===sel?"selected":""}>${esc(biTerm(t))}</option>`).join("")}
+function billOptions(sel){const all=[...new Set([...billBaseValues(),...(company().customBilling||[]),sel].filter(Boolean))];return `<option value="">${esc(bi("Choose billing term"))}</option>`+all.map(t=>`<option value="${esc(t)}" ${t===sel?"selected":""}>${esc(biTerm(t))}</option>`).join("")}
 function legalLine1(c){return "Siège social: "+(c.legalName||c.name)+" - "+c.email+" - "+c.website}
 function legalLine2(c){return "R.C.: "+c.rc+" - Patente: "+c.patente+" - I.F.: "+c.if+" - ICE: "+c.ice}
 async function reviseDoc(d){const id=uid();const b={...body(d),number:null,status:"brouillon",date:today(),year:today().slice(0,4),rev:(d.rev||0)+1,revOf:d.number||"",createdAt:new Date().toISOString()};delete b.outcome;delete b.recur;delete b.lastFollowUp;await put("docs",id,b);openEditor(d.type,{...b,id});banner("Revision opened. Save and issue it when it is ready.")}
@@ -6195,6 +6195,68 @@ document.addEventListener("click",e=>{const b=e.target&&e.target.closest&&e.targ
   }
   return _cm64();
 }}
+
+/* ===== v365: every billing term can be renamed or deleted; checkboxes select one or many, buttons above the list act on them ===== */
+function billBaseValues(){const ov=(company().billOverrides)||{};return BILL_BASE.filter(t=>!(ov[t]&&ov[t].hidden)).map(t=>(ov[t]&&ov[t].name)||t)}
+function billRows(){
+  const ov=(company().billOverrides)||{};
+  const std=BILL_BASE.filter(t=>!(ov[t]&&ov[t].hidden)).map(t=>({key:"b:"+t,base:t,name:(ov[t]&&ov[t].name)||biTerm(t),type:"Standard"}));
+  const cust=(company().customBilling||[]).map(t=>({key:"c:"+t,name:t,type:"Custom"}));
+  return std.concat(cust);
+}
+function billHTML(){
+  const sel=S.billSel||[];
+  const rows=billRows();
+  const rowHtml=rows.map(r=>'<tr><td style="width:36px"><input type="checkbox" data-bsel="'+esc(r.key)+'"'+(sel.includes(r.key)?' checked':'')+'></td><td>'+esc(r.name)+'</td><td class="muted">'+r.type+'</td></tr>').join("");
+  const allOn=rows.length&&rows.every(r=>sel.includes(r.key));
+  return '<h3>Billing terms / Termes de facturation</h3>'
+    +'<p class="muted">Every term can be renamed or deleted. Products keep their current text when a term is deleted.</p>'
+    +'<div class="row" style="margin-bottom:12px"><input id="billNew" placeholder="New billing term" style="flex:1"><button type="button" data-act="bill-add">Add term</button></div>'
+    +'<div class="row" style="margin-bottom:8px;gap:8px;flex-wrap:wrap;align-items:center">'
+    +'<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-bsel-all="1"'+(allOn?' checked':'')+'> Select all / Tout sélectionner</label>'
+    +'<button type="button" data-act="bill-rename-sel"'+(sel.length===1?'':' disabled')+'>Rename selected / Renommer</button>'
+    +'<button type="button" data-act="bill-del-sel"'+(sel.length?'':' disabled')+' style="background:#b91c1c;color:#fff">Delete selected / Supprimer ('+sel.length+')</button></div>'
+    +'<div style="max-height:60vh;overflow:auto"><table><tr><th></th><th>Term</th><th>Type</th></tr>'+rowHtml+'</table></div>';
+}
+function refreshBillSel(){S.billSel=(S.billSel||[]).filter(k=>billRows().some(r=>r.key===k));refreshBill()}
+async function saveBillData(patch){
+  await db.doc("settings/company").set({...S.company,...patch});
+}
+document.addEventListener("change",e=>{
+  const t=e.target;if(!t||!t.closest||!t.closest("#qsheet"))return;
+  if(t.dataset&&t.dataset.bselAll){const rows=billRows();S.billSel=t.checked?rows.map(r=>r.key):[];refreshBill();return}
+  if(t.dataset&&t.dataset.bsel){const k=t.dataset.bsel;S.billSel=(S.billSel||[]).filter(x=>x!==k);if(t.checked)S.billSel.push(k);refreshBill();return}
+},true);
+document.addEventListener("click",async e=>{
+  const b=e.target&&e.target.closest&&e.target.closest('[data-act="bill-rename-sel"],[data-act="bill-del-sel"]');if(!b)return;
+  e.stopImmediatePropagation();
+  const sel=S.billSel||[];
+  if(b.dataset.act==="bill-rename-sel"){
+    if(sel.length!==1)return;
+    const row=billRows().find(r=>r.key===sel[0]);if(!row)return;
+    const nn=((await askText("New name for this billing term",row.name))||"").trim();
+    if(!nn||nn===row.name)return;
+    const ov=JSON.parse(JSON.stringify(company().billOverrides||{}));
+    let cust=(company().customBilling||[]).slice();
+    if(row.key.startsWith("b:")){ov[row.base]={...(ov[row.base]||{}),name:nn}}
+    else{cust=cust.map(x=>x===row.name?nn:x)}
+    await saveBillData({customBilling:cust,billOverrides:ov});
+    for(const pr of S.products.filter(x=>x.billing===row.name))await put("products",pr.id,{...body(pr),billing:nn});
+    S.billSel=[];refreshBill();return;
+  }
+  if(b.dataset.act==="bill-del-sel"){
+    if(!sel.length)return;
+    if(!await askConfirm("Delete "+sel.length+" billing term(s)? Products keep their current text."))return;
+    const ov=JSON.parse(JSON.stringify(company().billOverrides||{}));
+    let cust=(company().customBilling||[]).slice();
+    for(const k of sel){
+      if(k.startsWith("b:")){const t=k.slice(2);ov[t]={...(ov[t]||{}),hidden:true}}
+      else{const v=k.slice(2);cust=cust.filter(x=>x!==v)}
+    }
+    await saveBillData({customBilling:cust,billOverrides:ov});
+    S.billSel=[];refreshBill();return;
+  }
+},true);
 function subscribe(){
  ["clients","products","docs","payments","achats","vendors","posts","connectors","orders","distributors","stock","serials","bankLines","tasks","trash"].forEach(c=>{
   db.collection(c).onSnapshot(snap=>{S[c]=snap.docs.filter(d=>d.exists).map(d=>({...d.data(),id:d.id}));S.loaded[c]=true;render();if(S.pendingView&&S.docs.find(x=>x.id===S.pendingView)){const pv=S.pendingView;S.pendingView=null;openView(pv)}
