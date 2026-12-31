@@ -6282,6 +6282,16 @@ function customersSyncInit(){
 /* ===== v370: invoices: typing a price is never overwritten by cost or margin ===== */
 
 /* ===== v371: invoices: the line recalculation (rowSet) never changes the typed price ===== */
+
+/* ===== v372: the preview on the right updates by itself while you change a line (price, quantity, margin, date...) ===== */
+function edPreviewLive(){
+  const pv=document.getElementById("edPrev");
+  if(!pv||!ED||typeof edDocNow!=="function"||!document.getElementById("edf"))return;
+  readEditor();
+  const html=docHTML(edDocNow());
+  if(html!==pv.dataset.last){pv.dataset.last=html;pv.innerHTML=html}
+}
+setInterval(edPreviewLive,600);
 function subscribe(){
  ["clients","products","docs","payments","achats","vendors","posts","connectors","orders","distributors","stock","serials","bankLines","tasks","trash"].forEach(c=>{
   db.collection(c).onSnapshot(snap=>{S[c]=snap.docs.filter(d=>d.exists).map(d=>({...d.data(),id:d.id}));S.loaded[c]=true;render();if(S.pendingView&&S.docs.find(x=>x.id===S.pendingView)){const pv=S.pendingView;S.pendingView=null;openView(pv)}
