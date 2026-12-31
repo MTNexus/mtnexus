@@ -6293,11 +6293,16 @@ function edPreviewLive(){
 }
 setInterval(edPreviewLive,600);
 
-/* ===== v373: on invoices the box labelled UNIT PRICE HT is the price used (it is the cost field on screen) ===== */
-{const _rdV373=readEditor;readEditor=function(){_rdV373();
+/* ===== v373/v374: on invoices the box labelled UNIT PRICE HT is the price used; it keeps its value and shows blank when there is no price ===== */
+{const _rdV374=readEditor;readEditor=function(){_rdV374();
   if(!ED||ED.type!=="facture")return;
   const rows=document.querySelectorAll("#edf .ln");
-  (ED.lines||[]).forEach((l,i)=>{const r=rows[i];if(!r)return;const c=r.querySelector('[name=cost]');if(c&&c.value!==""){l.pu=num(c.value);l.cost=0}});
+  (ED.lines||[]).forEach((l,i)=>{const r=rows[i];if(!r)return;const c=r.querySelector('[name=cost]');if(c){const v=c.value===""?0:num(c.value);l.pu=v;l.cost=v}});
+}}
+{const _dwV374=drawEditor;drawEditor=function(){_dwV374();
+  if(!ED||ED.type!=="facture")return;
+  const rows=document.querySelectorAll("#edf .ln");
+  (ED.lines||[]).forEach((l,i)=>{const r=rows[i];if(!r)return;const c=r.querySelector('[name=cost]');if(c){const v=num(l.pu)||num(l.cost);c.value=v>0?String(v):""}});
 }}
 function subscribe(){
  ["clients","products","docs","payments","achats","vendors","posts","connectors","orders","distributors","stock","serials","bankLines","tasks","trash"].forEach(c=>{
