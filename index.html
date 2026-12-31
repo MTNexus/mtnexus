@@ -6278,6 +6278,8 @@ function customersSyncInit(){
 /* ===== v367: on invoices, a price you have typed is kept when a product is picked; the box and the totals always use the same price ===== */
 
 /* ===== v369: invoices: the price you type is the final price; no margin is added when a product is picked ===== */
+
+/* ===== v370: invoices: typing a price is never overwritten by cost or margin ===== */
 function subscribe(){
  ["clients","products","docs","payments","achats","vendors","posts","connectors","orders","distributors","stock","serials","bankLines","tasks","trash"].forEach(c=>{
   db.collection(c).onSnapshot(snap=>{S[c]=snap.docs.filter(d=>d.exists).map(d=>({...d.data(),id:d.id}));S.loaded[c]=true;render();if(S.pendingView&&S.docs.find(x=>x.id===S.pendingView)){const pv=S.pendingView;S.pendingView=null;openView(pv)}
@@ -6462,7 +6464,7 @@ document.addEventListener("click",async e=>{
 document.addEventListener("change",async e=>{
  const t=e.target;
  if(t.name==="prod"){const p=S.products.find(x=>x.id===t.value);if(!p)return;const row=t.closest(".ln");const L=lineFromProduct(p);row.dataset.vendor=p.vendor||"";row.querySelector('[name=desc]').value=L.desc;if(p.sku)row.querySelector('[name=ref]').value=p.sku;row.querySelector('[name=validity]').value=L.validity||"";row.querySelector('[name=billing]').value=L.billing||"";grow(row.querySelector('[name=desc]'));{const _kp=(ED&&ED.type==="facture")&&num(row.querySelector('[name=pu]').value)>0;if(!_kp)row.querySelector('[name=pu]').value=(ED&&ED.type==="facture")?0:L.pu;}row.querySelector('[name=cost]').value=L.cost;row.querySelector('[name=mg]').value=L.mgPct||num(company().defaultMargin)||15;row.dataset.mgbase=row.querySelector('[name=mg]').value;row.querySelector('[name=rate]').value=String(L.rate);recalcEditor()}
- if(t.name==="mg"){const row=t.closest(".ln");const cost=num(row.querySelector('[name=cost]').value);row.querySelector('[name=pu]').value=r2(cost*(1+num(t.value)/100))}
+ if(t.name==="mg"&&!(ED&&ED.type==="facture")){const row=t.closest(".ln");const cost=num(row.querySelector('[name=cost]').value);row.querySelector('[name=pu]').value=r2(cost*(1+num(t.value)/100))}
  if(t.name==="q"){S.q=t.value;render()}
  if(t.name==="catV"){S.catV=t.value;render()}
  if(t.name==="anYear"){S.anYear=t.value;render()}
@@ -6484,7 +6486,7 @@ document.addEventListener("input",e=>{const t=e.target;
  if(t.name==="desc")grow(t);
  if(t.closest&&t.closest("#edf"))recalcEditor();
  if(t.closest&&t.closest("#edf")&&["qty","cost","mg","pu"].includes(t.name)){const row=t.closest(".ln");const cost=num(row.querySelector('[name=cost]').value);
-  if(t.name==="cost"||t.name==="mg"){if(cost>0)row.querySelector('[name=pu]').value=r2(cost*(1+num(row.querySelector('[name=mg]').value)/100))}
+  if((t.name==="cost"||t.name==="mg")&&!(ED&&ED.type==="facture")){if(cost>0)row.querySelector('[name=pu]').value=r2(cost*(1+num(row.querySelector('[name=mg]').value)/100))}
   if(t.name==="pu"&&cost>0)row.querySelector('[name=mg]').value=r2((num(t.value)/cost-1)*100);
   recalcEditor()}
  if(t.id==="ocrText")S.ocrText=t.value;
