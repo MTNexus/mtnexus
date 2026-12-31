@@ -6274,6 +6274,8 @@ function customersSyncInit(){
   search.style.height="100%";
   row.querySelector("#custSyncBtn").addEventListener("click",customersSyncNow);
 }
+
+/* ===== v367: on invoices, a price you have typed is kept when a product is picked; the box and the totals always use the same price ===== */
 function subscribe(){
  ["clients","products","docs","payments","achats","vendors","posts","connectors","orders","distributors","stock","serials","bankLines","tasks","trash"].forEach(c=>{
   db.collection(c).onSnapshot(snap=>{S[c]=snap.docs.filter(d=>d.exists).map(d=>({...d.data(),id:d.id}));S.loaded[c]=true;render();if(S.pendingView&&S.docs.find(x=>x.id===S.pendingView)){const pv=S.pendingView;S.pendingView=null;openView(pv)}
@@ -6494,7 +6496,7 @@ document.addEventListener("submit",async e=>{
  const v=Object.fromEntries(new FormData(f));
  try{
   if(k==="qclient"){if(!(v.name||"").trim())return banner("Enter a company name.");const id=uid();await put("clients",id,{name:v.name,ice:v.ice||"",if:v.if||"",city:v.city||"",address:v.address||"",phone:v.phone||"",email:v.email||""});if(ED&&QCTX.kind==="client"){readEditor();ED.clientId=id;drawEditor()}closeQuick();banner("Client added.")}
-  if(k==="qproduct"){if(/@/.test(v.name||"")){return banner("The designation must be the product name, not an email. Put the product name here and the email in the customer or vendor details.")}const cost=r2(num(v.cost)),id=pid(v.vendor,v.sku||v.name);await put("products",id,{vendor:v.vendor,sku:v.sku||"",name:v.name,desc:v.desc||"",cost,billing:v.billing||"",validity:v.validity||"",rate:num(v.rate),fav:!!v.fav});if(ED&&QCTX.line!==undefined){readEditor();const l=ED.lines[QCTX.line];if(l){const dm=vendorMarginOf(v.vendor)||num(company().defaultMargin)||15;l.desc=v.name;l.cost=cost;l.mgPct=dm;l.pu=r2(priceWithMargin(cost,dm));l.rate=num(v.rate);l.validity=v.validity||"";l.billing=v.billing||""}drawEditor()}closeQuick();banner("Product added.")}
+  if(k==="qproduct"){if(/@/.test(v.name||"")){return banner("The designation must be the product name, not an email. Put the product name here and the email in the customer or vendor details.")}const cost=r2(num(v.cost)),id=pid(v.vendor,v.sku||v.name);await put("products",id,{vendor:v.vendor,sku:v.sku||"",name:v.name,desc:v.desc||"",cost,billing:v.billing||"",validity:v.validity||"",rate:num(v.rate),fav:!!v.fav});if(ED&&QCTX.line!==undefined){readEditor();const l=ED.lines[QCTX.line];if(l){const dm=vendorMarginOf(v.vendor)||num(company().defaultMargin)||15;l.desc=v.name;l.cost=cost;l.mgPct=dm;l.pu=(ED.type==="facture"&&num(l.pu)>0)?l.pu:r2(priceWithMargin(cost,dm));l.rate=num(v.rate);l.validity=v.validity||"";l.billing=v.billing||""}drawEditor()}closeQuick();banner("Product added.")}
   if(k==="qvendor"){const n=(v.name||"").trim();if(!n)return banner("Vendor name required");const back=QCTX;if(vendorExists(n)){S.vendorDup={name:n};openQuick("vendor",{returnTo:back.returnTo,line:back.line});return}await put("vendors",uid(),{name:n});S.lastVendor=n;S.vendorDup=null;if(back.returnTo)openQuick(back.returnTo,{line:back.line});else closeQuick()}
   if(k==="custcon"){await put("connectors",uid(),{custom:true,name:v.name,url:v.url||"",status:"not connected",purpose:v.purpose||""});banner("Connector saved.");f.reset()}
   if(k==="editclient"){if(!(v.name||"").trim())return banner("Enter a company name.");await put("clients",v.id,{...body(S.clients.find(x=>x.id===v.id)||{}),name:v.name,ice:v.ice,if:v.if||"",city:v.city||"",address:v.address||"",phone:v.phone||"",email:v.email||""});closeModal();render();return}
