@@ -4556,7 +4556,7 @@ document.addEventListener("input",e=>{if(!e.target||e.target.id!=="prodSearch")r
  const hits=(S.products||[]).filter(p=>[p.name,p.vendor,p.sku].join(" ").toLowerCase().includes(q)).slice(0,8);res.hidden=false;
  res.innerHTML=hits.length?hits.map(p=>'<button type="button" class="prod-hit" data-pick-prod="'+esc(p.id)+'">'+esc(p.name)+' · '+esc(p.vendor||"")+' '+esc(p.sku||"")+'</button>').join(""):'<div class="muted small">No product found / Aucun produit</div>'},true);
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-pick-prod]");if(!b)return;readEditor();const p=(S.products||[]).find(x=>x.id===b.dataset.pickProd);if(!p)return;
- const L=lineFromProduct(p);const line={desc:L.desc||p.name,ref:p.sku||"",qty:1,pu:(ED&&ED.type==="facture")?0:(L.pu||0),cost:L.cost||0,mgPct:L.mgPct||0,rate:L.rate||20,disc:0,billing:L.billing||"",validity:L.validity||"",addAmt:0,pid:p.id};
+ const L=lineFromProduct(p);const line={desc:L.desc||p.name,ref:p.sku||"",qty:1,pu:(ED&&ED.type==="facture")?0:(L.pu||0),cost:(ED&&ED.type==="facture")?0:(L.cost||0),mgPct:L.mgPct||0,rate:L.rate||20,disc:0,billing:L.billing||"",validity:L.validity||"",addAmt:0,pid:p.id};
  const empty=ED.lines.findIndex(l=>!l.desc);if(empty>=0)ED.lines[empty]=line;else ED.lines.push(line);drawEditor()});
 
 /* ===== v271: delete the chosen customer from the document ===== */
@@ -6292,6 +6292,13 @@ function edPreviewLive(){
   if(html!==pv.dataset.last){pv.dataset.last=html;pv.innerHTML=html}
 }
 setInterval(edPreviewLive,600);
+
+/* ===== v373: on invoices the box labelled UNIT PRICE HT is the price used (it is the cost field on screen) ===== */
+{const _rdV373=readEditor;readEditor=function(){_rdV373();
+  if(!ED||ED.type!=="facture")return;
+  const rows=document.querySelectorAll("#edf .ln");
+  (ED.lines||[]).forEach((l,i)=>{const r=rows[i];if(!r)return;const c=r.querySelector('[name=cost]');if(c&&c.value!==""){l.pu=num(c.value);l.cost=0}});
+}}
 function subscribe(){
  ["clients","products","docs","payments","achats","vendors","posts","connectors","orders","distributors","stock","serials","bankLines","tasks","trash"].forEach(c=>{
   db.collection(c).onSnapshot(snap=>{S[c]=snap.docs.filter(d=>d.exists).map(d=>({...d.data(),id:d.id}));S.loaded[c]=true;render();if(S.pendingView&&S.docs.find(x=>x.id===S.pendingView)){const pv=S.pendingView;S.pendingView=null;openView(pv)}
@@ -6475,7 +6482,7 @@ document.addEventListener("click",async e=>{
 
 document.addEventListener("change",async e=>{
  const t=e.target;
- if(t.name==="prod"){const p=S.products.find(x=>x.id===t.value);if(!p)return;const row=t.closest(".ln");const L=lineFromProduct(p);row.dataset.vendor=p.vendor||"";row.querySelector('[name=desc]').value=L.desc;if(p.sku)row.querySelector('[name=ref]').value=p.sku;row.querySelector('[name=validity]').value=L.validity||"";row.querySelector('[name=billing]').value=L.billing||"";grow(row.querySelector('[name=desc]'));{const _kp=(ED&&ED.type==="facture")&&num(row.querySelector('[name=pu]').value)>0;if(!_kp)row.querySelector('[name=pu]').value=(ED&&ED.type==="facture")?0:L.pu;}row.querySelector('[name=cost]').value=L.cost;row.querySelector('[name=mg]').value=L.mgPct||num(company().defaultMargin)||15;row.dataset.mgbase=row.querySelector('[name=mg]').value;row.querySelector('[name=rate]').value=String(L.rate);recalcEditor()}
+ if(t.name==="prod"){const p=S.products.find(x=>x.id===t.value);if(!p)return;const row=t.closest(".ln");const L=lineFromProduct(p);row.dataset.vendor=p.vendor||"";row.querySelector('[name=desc]').value=L.desc;if(p.sku)row.querySelector('[name=ref]').value=p.sku;row.querySelector('[name=validity]').value=L.validity||"";row.querySelector('[name=billing]').value=L.billing||"";grow(row.querySelector('[name=desc]'));{const _kp=(ED&&ED.type==="facture")&&num(row.querySelector('[name=pu]').value)>0;if(!_kp)row.querySelector('[name=pu]').value=(ED&&ED.type==="facture")?0:L.pu;}row.querySelector('[name=cost]').value=(ED&&ED.type==="facture")?0:L.cost;row.querySelector('[name=mg]').value=L.mgPct||num(company().defaultMargin)||15;row.dataset.mgbase=row.querySelector('[name=mg]').value;row.querySelector('[name=rate]').value=String(L.rate);recalcEditor()}
  if(t.name==="mg"&&!(ED&&ED.type==="facture")){const row=t.closest(".ln");const cost=num(row.querySelector('[name=cost]').value);row.querySelector('[name=pu]').value=r2(cost*(1+num(t.value)/100))}
  if(t.name==="q"){S.q=t.value;render()}
  if(t.name==="catV"){S.catV=t.value;render()}
