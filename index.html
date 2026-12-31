@@ -3675,7 +3675,7 @@ document.addEventListener("input",e=>{const t=e.target;if(t.name==="mcAmt"||t.na
 /* ===== v98: margin in MAD with plus and minus; product description ===== */
 function rowFromMg(row){rowSet(row)}
 function rowBase(row){const cost=num((row.querySelector('[name=cost]')||{value:0}).value);const mgEl=row.querySelector('[name=mg]');const mg=mgEl&&mgEl.value!==""?num(mgEl.value):0;if(!(cost>0)||mg<=0)return cost;return priceWithMargin(cost,mg)}
-function rowSet(row){const cost=num((row.querySelector('[name=cost]')||{value:0}).value);const base=row.dataset.mgbase!==undefined&&row.dataset.mgbase!==""?num(row.dataset.mgbase):0;const add=num((row.querySelector('[name=mgmad]')||{value:0}).value);const pre=(cost>0&&base>0)?priceWithMargin(cost,base):cost;const pu=row.querySelector('[name=pu]');const mgEl=row.querySelector('[name=mg]');const total=pre+add;if(pu&&cost>0)pu.value=String(r2(total));if(mgEl&&document.activeElement!==mgEl)mgEl.value=(cost>0&&total>0)?String(r2((total-cost)/cost*100)):""}
+function rowSet(row){if(ED&&ED.type==="facture")return;const cost=num((row.querySelector('[name=cost]')||{value:0}).value);const base=row.dataset.mgbase!==undefined&&row.dataset.mgbase!==""?num(row.dataset.mgbase):0;const add=num((row.querySelector('[name=mgmad]')||{value:0}).value);const pre=(cost>0&&base>0)?priceWithMargin(cost,base):cost;const pu=row.querySelector('[name=pu]');const mgEl=row.querySelector('[name=mg]');const total=pre+add;if(pu&&cost>0)pu.value=String(r2(total));if(mgEl&&document.activeElement!==mgEl)mgEl.value=(cost>0&&total>0)?String(r2((total-cost)/cost*100)):""}
 function mgSet(row,m){const mi=row.querySelector('[name=mgmad]');if(mi)mi.value=String(r2(num(m)));rowSet(row)}
 document.addEventListener("input",e=>{const t=e.target;if(t.name==="mgmad"){const row=t.closest(".ln");if(row){rowSet(row);recalcEditor()}}});
 
@@ -6280,6 +6280,8 @@ function customersSyncInit(){
 /* ===== v369: invoices: the price you type is the final price; no margin is added when a product is picked ===== */
 
 /* ===== v370: invoices: typing a price is never overwritten by cost or margin ===== */
+
+/* ===== v371: invoices: the line recalculation (rowSet) never changes the typed price ===== */
 function subscribe(){
  ["clients","products","docs","payments","achats","vendors","posts","connectors","orders","distributors","stock","serials","bankLines","tasks","trash"].forEach(c=>{
   db.collection(c).onSnapshot(snap=>{S[c]=snap.docs.filter(d=>d.exists).map(d=>({...d.data(),id:d.id}));S.loaded[c]=true;render();if(S.pendingView&&S.docs.find(x=>x.id===S.pendingView)){const pv=S.pendingView;S.pendingView=null;openView(pv)}
