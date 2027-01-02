@@ -6376,13 +6376,13 @@ function treeOffers(){
     const ky="y:"+y;if(tTreeMode[ky]===undefined)tTreeMode[ky]=(y===curY);
     const total=Object.values(groups[y]).reduce((a,b)=>a+b,0);
     const yr=document.createElement("tr");yr.className="tree-row tree-year";yr.dataset.tk=ky;
-    yr.innerHTML='<td colspan="'+ncols+'"><button type="button" class="tree-btn" data-tk="'+ky+'" style="background:none;border:0;font-weight:700;font-size:15px;cursor:pointer;color:#0b1f3a">'+(tTreeMode[ky]?"▾":"▸")+' '+y+' <span class="muted">('+total+')</span></button></td>';
+    yr.innerHTML='<td colspan="1" style="white-space:nowrap"><button type="button" class="tree-btn" data-tk="'+ky+'" style="background:none;border:0;font-weight:700;font-size:15px;cursor:pointer;color:#0b1f3a">'+(tTreeMode[ky]?"▾":"▸")+' '+y+' <span class="muted">('+total+')</span></button></td>';
     const firstRow=docRows.find(tr=>tr.dataset.tyear===y);if(firstRow)firstRow.parentNode.insertBefore(yr,docRows.find(tr=>tr.dataset.tyear===y)); 
     [4,3,2,1].forEach(q=>{
       if(!groups[y][q])return;
       const kq="q:"+y+":"+q;if(tTreeMode[kq]===undefined)tTreeMode[kq]=true;
       const qr=document.createElement("tr");qr.className="tree-row tree-q";qr.dataset.tk=kq;qr.dataset.ty=y;
-      qr.innerHTML='<td colspan="'+ncols+'" style="padding-left:28px"><button type="button" class="tree-btn" data-tk="'+kq+'" style="background:none;border:0;font-weight:600;cursor:pointer;color:#0f766e">'+(tTreeMode[kq]?"▾":"▸")+' '+treeQLabel(q)+' <span class="muted">('+groups[y][q]+')</span></button></td>';
+      qr.innerHTML='<td colspan="1" style="padding-left:28px;white-space:nowrap"><button type="button" class="tree-btn" data-tk="'+kq+'" style="background:none;border:0;font-weight:600;cursor:pointer;color:#0f766e">'+(tTreeMode[kq]?"▾":"▸")+' '+treeQLabel(q)+' <span class="muted">('+groups[y][q]+')</span></button></td>';
       const qFirst=docRows.find(tr=>tr.dataset.tyear===y&&tr.dataset.tq===String(q));
       if(qFirst)qFirst.parentNode.insertBefore(qr,qFirst);
     });
@@ -6434,13 +6434,13 @@ function treeList(title,ns){
     const ky=ns+"y:"+y;if(tTreeMode[ky]===undefined)tTreeMode[ky]=(y===curY);
     const total=Object.values(groups[y]).reduce((a,b)=>a+b,0);
     const yr=document.createElement("tr");yr.className="tree-row tree-year";yr.dataset.tk=ky;yr.dataset.ns=ns;
-    yr.innerHTML='<td colspan="'+ncols+'"><button type="button" class="tree-btn" data-tk="'+ky+'" style="background:none;border:0;font-weight:700;font-size:15px;cursor:pointer;color:#0b1f3a">'+(tTreeMode[ky]?"▾":"▸")+' '+y+' <span class="muted">('+total+')</span></button></td>';
+    yr.innerHTML='<td colspan="1" style="white-space:nowrap"><button type="button" class="tree-btn" data-tk="'+ky+'" style="background:none;border:0;font-weight:700;font-size:15px;cursor:pointer;color:#0b1f3a">'+(tTreeMode[ky]?"▾":"▸")+' '+y+' <span class="muted">('+total+')</span></button></td>';
     const first=docRows.find(tr=>tr.dataset.tyear===y);if(first)first.parentNode.insertBefore(yr,first);
     [4,3,2,1].forEach(q=>{
       if(!groups[y][q])return;
       const kq=ns+"q:"+y+":"+q;if(tTreeMode[kq]===undefined)tTreeMode[kq]=true;
       const qr=document.createElement("tr");qr.className="tree-row tree-q";qr.dataset.tk=kq;qr.dataset.ty=y;qr.dataset.ns=ns;
-      qr.innerHTML='<td colspan="'+ncols+'" style="padding-left:28px"><button type="button" class="tree-btn" data-tk="'+kq+'" style="background:none;border:0;font-weight:600;cursor:pointer;color:#0f766e">'+(tTreeMode[kq]?"▾":"▸")+' '+treeQLabel(q)+' <span class="muted">('+groups[y][q]+')</span></button></td>';
+      qr.innerHTML='<td colspan="1" style="padding-left:28px;white-space:nowrap"><button type="button" class="tree-btn" data-tk="'+kq+'" style="background:none;border:0;font-weight:600;cursor:pointer;color:#0f766e">'+(tTreeMode[kq]?"▾":"▸")+' '+treeQLabel(q)+' <span class="muted">('+groups[y][q]+')</span></button></td>';
       const qFirst=docRows.find(tr=>tr.dataset.tyear===y&&tr.dataset.tq===String(q));
       if(qFirst)qFirst.parentNode.insertBefore(qr,qFirst);
     });
@@ -6460,6 +6460,20 @@ function applyTree(table){
 function treeOffers(){treeList("Offers","o:")}
 function treeDocuments(){treeList("Documents list","d:")}
 {const _rnd381=render;render=function(){_rnd381();setTimeout(()=>{if(S.tab==="sent")treeOffers();if(S.tab==="docs")treeDocuments()},0)}}
+
+/* ===== v382: Offers headings match the cells; compact table so every column fits; group headings in the first column ===== */
+function fixOffersHeader(){
+  const h=[...document.querySelectorAll("#main h3")].find(x=>x.textContent.trim().startsWith("Offers"));if(!h)return;
+  const card=h.closest(".card");const table=card&&card.querySelector("table");if(!table)return;
+  const hr=[...table.querySelectorAll("tr")].find(tr=>tr.querySelector("th"));
+  const row=[...table.querySelectorAll("tr.orow")][0];if(!hr||!row)return;
+  const n=row.children.length;
+  const labels=["","Customer","Vendor","Products","Email","Date","Days","Last follow-up","Total TTC","Status",""];
+  if(n!==labels.length)return;
+  hr.innerHTML=labels.map(l=>"<th>"+esc(l)+"</th>").join("");
+}
+{const _tO382=treeOffers;treeOffers=function(){_tO382();fixOffersHeader()}}
+{const st382=document.createElement("style");st382.textContent="#main table{font-size:12.5px;width:100%}#main table th,#main table td{padding:6px 5px!important}#main .st{font-size:11.5px;padding:3px 8px;white-space:nowrap}";document.head.appendChild(st382)}
 function subscribe(){
  ["clients","products","docs","payments","achats","vendors","posts","connectors","orders","distributors","stock","serials","bankLines","tasks","trash"].forEach(c=>{
   db.collection(c).onSnapshot(snap=>{S[c]=snap.docs.filter(d=>d.exists).map(d=>({...d.data(),id:d.id}));S.loaded[c]=true;render();if(S.pendingView&&S.docs.find(x=>x.id===S.pendingView)){const pv=S.pendingView;S.pendingView=null;openView(pv)}
