@@ -6334,7 +6334,7 @@ function lineProductName(l){
   for(const w of words){ if(out.length>=2&&SPEC_STOP.test(w))break; if(out.length>=2&&/\d/.test(w)&&out.length>=3&&!/^\d+$/.test(w)&&/[A-Za-z]/.test(w)===false)break; out.push(w); if(out.length>=8)break }
   return (out.join(" ")||head||t).slice(0,60);
 }
-function docProductNames(d){const names=[];(d.lines||[]).forEach(l=>{const n=lineProductName(l);if(n&&!names.includes(n))names.push(n)});return names.map(n=>esc(n)).join("<br>")}
+function docProductNames(d){const names=[];(d.lines||[]).forEach(l=>{const n=lineProductName(l);if(n&&!names.includes(n))names.push(n)});return names.map(n=>"- "+esc(n)).join("<br>")}
 function subscribe(){
  ["clients","products","docs","payments","achats","vendors","posts","connectors","orders","distributors","stock","serials","bankLines","tasks","trash"].forEach(c=>{
   db.collection(c).onSnapshot(snap=>{S[c]=snap.docs.filter(d=>d.exists).map(d=>({...d.data(),id:d.id}));S.loaded[c]=true;render();if(S.pendingView&&S.docs.find(x=>x.id===S.pendingView)){const pv=S.pendingView;S.pendingView=null;openView(pv)}
