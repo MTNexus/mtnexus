@@ -3105,9 +3105,9 @@ function listBar(key,placeholder,cfg,embed){
 }
 function lbReadDom(key){const st=lbState(key);const q=document.querySelector('[name="lbq_'+key+'"]');if(q)st.q=q.value;document.querySelectorAll('[name^="lbf_'+key+'_"]').forEach(el=>{st.f[el.name.slice(5+key.length)]=el.value})}
 function lbFilter(key,list,cfg){
- const st=lbState(key);const q=String(st.q||"").toLowerCase().trim();
+ const st=lbState(key);const q=normSearch(st.q||"");
  return list.filter(it=>{
-  if(q&&!cfg.text(it).toLowerCase().includes(q))return false;
+  if(q&&!normSearch(cfg.text(it)).includes(normSearch(q)))return false;
   for(const f of cfg.filters){const v=st.f[f.id];if(!v&&v!==0)continue;const x=f.get(it);
    if(f.type==="select"){if(String(x)!==String(v))return false}
    else if(f.type==="from"){if(String(x||"")<v)return false}
@@ -6419,8 +6419,9 @@ function treeList(title,ns){
   const docRows=[...table.querySelectorAll("tr")].filter(isRow);
   const groups={};
   docRows.forEach(tr=>{
+    const docObj=tr.dataset.id?(S.docs||[]).find(x=>x.id===tr.dataset.id):null;
     const cell=[...tr.children].find(c=>/^\s*(\d{2}\/\d{2}\/\d{4}|\d{4}-\d{2}-\d{2})\s*$/.test(c.textContent));
-    const t0=cell?cell.textContent.trim():"";
+    const t0=docObj&&/^\d{4}-\d{2}-\d{2}/.test(String(docObj.date))?String(docObj.date).slice(0,10):(cell?cell.textContent.trim():"");
     const iso=/^(\d{4})-(\d{2})-(\d{2})$/.exec(t0), dm=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(t0);
     tr.dataset.ns=ns;
     if(!iso&&!dm){tr.dataset.tyear="none";tr.dataset.tq="0";return}
@@ -6477,6 +6478,9 @@ function fixOffersHeader(){
 
 /* ===== v383: the Offers table is one clean layout: customer (with checkbox), vendor, products, date, days, follow-up, total, status, actions ===== */
 function fixOffersHeader(){}
+
+/* ===== v384: search ignores capitals and accents; quarters and years use each offer's own date ===== */
+function normSearch(x){return String(x==null?"":x).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g," ").trim()}
 function subscribe(){
  ["clients","products","docs","payments","achats","vendors","posts","connectors","orders","distributors","stock","serials","bankLines","tasks","trash"].forEach(c=>{
   db.collection(c).onSnapshot(snap=>{S[c]=snap.docs.filter(d=>d.exists).map(d=>({...d.data(),id:d.id}));S.loaded[c]=true;render();if(S.pendingView&&S.docs.find(x=>x.id===S.pendingView)){const pv=S.pendingView;S.pendingView=null;openView(pv)}
