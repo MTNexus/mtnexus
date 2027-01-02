@@ -2910,11 +2910,11 @@ function vSent(){
   if(iss){items.push(["mail","Follow-up email (French)","Write a French follow-up email to the customer.",`data-act="sent-email" data-id="${id}"`]);items.push(["check","Mark followed up","Record that you followed up with the client today.",`data-act="sent-fu" data-id="${id}"`]);items.push(["star","Mark won","Record that the customer accepted this offer.",`data-act="outcome" data-id="${id}" data-v="won"`]);items.push(["ban","Mark lost","Record that this offer was not accepted.",`data-act="outcome" data-id="${id}" data-v="lost"`]);if(d.outcome)items.push(["refresh","Reopen","Set this offer back to awaiting reply.",`data-act="outcome" data-id="${id}" data-v="open"`]);items.push(["arrow","Convert to order","Turn this offer into a customer order.",`data-act="convert" data-id="${id}" data-v="cmd"`]);items.push(["arrow","Convert to invoice","Turn this offer into an invoice draft.",`data-act="convert" data-id="${id}" data-v="facture"`])}
   items.push(["trash","Delete","Permanently delete this offer.",`data-act="del-offer" data-id="${id}"`]);
   const email=cl.email?esc(cl.email):`<span class="errtxt">No email</span>${cl.id?` <button class="ghost" data-act="edit-client" data-id="${esc(cl.id)}">Add email</button>`:""}`;
-  return `<tr><td class="num">${esc(d.number||("Draft - "+(cl.name||d.clientHint||"no customer")))}</td><td>${esc(cl.name||d.clientHint||"-")}</td><td>${vendorsHtml(d)}</td><td>${docProductNames(d)}</td><td>${email}</td><td>${esc(dmy(d.date))}</td><td>${iss?(due?`<span class="errtxt">${days} days</span>`:days+" days"):"-"}</td><td>${esc(d.lastFollowUp||"-")}</td><td class="r">${fmtN(d.ttc)}</td><td><span class="st ${stCls}">${esc(stat)}</span></td><td class="act">${ibs(items)}</td></tr>`}).join("");
+  return `<tr class="orow" data-id="${id}"><td class="num"><div class="rowsel"><input type="checkbox" class="osel" data-id="${id}"></div>${esc(cl.name||d.clientHint||"-")}<div class="muted small">${esc(d.number||("Draft - "+(cl.name||d.clientHint||"no customer")))}</div></td><td>${vendorsHtml(d)}</td><td>${docProductNames(d)}</td><td>${esc(dmy(d.date))}</td><td>${iss?(due?`<span class="errtxt">${days} days</span>`:days+" days"):"-"}</td><td>${esc(d.lastFollowUp||"-")}</td><td class="r">${fmtN(d.ttc)}</td><td><span class="st ${stCls}">${esc(stat)}</span></td><td class="act">${ibs(items)}</td></tr>`}).join("");
  return `<div class="card"><h3>Create an offer</h3><div class="row"><button data-act="new-offer">New offer</button><span class="muted">Drafts can be edited, issued, duplicated or deleted. Issued offers can be modified as a new revision, duplicated or deleted.</span></div></div>
  <div class="grid">${kpi("Offers",all.length)}${kpi("Awaiting reply",waiting)}${kpi("Won",won)}${kpi("Lost",lost)}</div>
  ${listBar("sent","Search offer, client or email",SENT_CFG)}${exportCard("sent")}
- <div class="card wrap"><h3>Offers</h3><table><tr><th>Offer</th><th>Customer</th><th>Products</th><th>Email</th><th>Date</th><th>Days</th><th>Last follow-up</th><th class="r">Total TTC</th><th>Status</th><th></th></tr>${rows||'<tr><td colspan="10" class="muted">No offers match the current search and filters.</td></tr>'}</table></div>`;
+ <div class="card wrap"><h3>Offers</h3><table><tr><th>Customer</th><th>Vendor</th><th>Products</th><th>Date</th><th>Days</th><th>Last follow-up</th><th class="r">Total TTC</th><th>Status</th><th></th></tr>${rows||'<tr><td colspan="9" class="muted">No offers match the current search and filters.</td></tr>'}</table></div>`;
 }
 function vAgenda(){
  const offersDue=S.docs.filter(d=>d.type==="devis"&&d.status==="emise"&&!d.outcome&&daysBetween(d.date,today())>=7).map(d=>({t:"Follow up offer "+d.number+" with "+name(d.clientId),due:today()}));
@@ -6474,6 +6474,9 @@ function fixOffersHeader(){
 }
 {const _tO382=treeOffers;treeOffers=function(){_tO382();fixOffersHeader()}}
 {const st382=document.createElement("style");st382.textContent="#main table{font-size:12.5px;width:100%}#main table th,#main table td{padding:6px 5px!important}#main .st{font-size:11.5px;padding:3px 8px;white-space:nowrap}";document.head.appendChild(st382)}
+
+/* ===== v383: the Offers table is one clean layout: customer (with checkbox), vendor, products, date, days, follow-up, total, status, actions ===== */
+function fixOffersHeader(){}
 function subscribe(){
  ["clients","products","docs","payments","achats","vendors","posts","connectors","orders","distributors","stock","serials","bankLines","tasks","trash"].forEach(c=>{
   db.collection(c).onSnapshot(snap=>{S[c]=snap.docs.filter(d=>d.exists).map(d=>({...d.data(),id:d.id}));S.loaded[c]=true;render();if(S.pendingView&&S.docs.find(x=>x.id===S.pendingView)){const pv=S.pendingView;S.pendingView=null;openView(pv)}
